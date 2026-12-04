@@ -1,5 +1,5 @@
 {
-  "icon": "internal/assets/icon.png",
+  "icon": "internal/assets/AppIcon.icon/Assets/Light.png",
   "identifier": "app.tiktok-live-recorder.desktop",
   "linux": {
     "categories": [
@@ -14,5 +14,8 @@
     "CREDITS.md",
     "LICENSE"
   ],
-  "version": "0.1.6"
+  "version": "0.1.6",
+  "macos": {
+    "icon": "internal/assets/AppIcon.icon"
+  }
 }

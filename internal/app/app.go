@@ -93,7 +93,7 @@ func newApplication(store *state.Store, log *logging.Log) *application {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &application{store: store, log: log, ctx: ctx, cancel: cancel, cfg: store.Config(), page: "streamers", status: "All statuses", priority: "All priorities", order: "Last recorded", level: "All levels", streamSelected: -1}
 	a.data, a.dataRevision = store.DataSince(0)
-	a.logo, _ = decodeThumbnail(assets.Icon, logoPixels)
+	a.logo, _ = decodeThumbnail(assets.DarkIcon, logoPixels)
 	a.avatars = make(map[string]*ui.Bitmap)
 	a.avatarLoading = make(map[string]bool)
 	a.avatarUsed = make(map[string]uint64)
