@@ -14,6 +14,26 @@ const logoPixels = 256
 const avatarPixels = 128
 
 func decodeThumbnail(data []byte, limit int) (*ui.Bitmap, error) {
+	img, err := thumbnailImage(data, limit)
+	if err != nil {
+		return nil, err
+	}
+	return ui.NewBitmap(img), nil
+}
+
+func decodeLogos(darkData, lightData []byte) (dark, light *ui.Bitmap, err error) {
+	dark, err = decodeThumbnail(darkData, logoPixels)
+	if err != nil {
+		return nil, nil, err
+	}
+	light, err = decodeThumbnail(lightData, logoPixels)
+	if err != nil {
+		return nil, nil, err
+	}
+	return dark, light, nil
+}
+
+func thumbnailImage(data []byte, limit int) (image.Image, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -25,7 +45,7 @@ func decodeThumbnail(data []byte, limit int) (*ui.Bitmap, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ui.NewBitmap(resizeThumbnail(img, limit)), nil
+	return resizeThumbnail(img, limit), nil
 }
 
 // resizeThumbnail averages source pixel coverage in premultiplied RGBA, keeping

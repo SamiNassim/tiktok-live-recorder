@@ -361,8 +361,9 @@ go tool mygo build -platform darwin/arm64,windows/amd64,linux/amd64
 `go run . -preview` shows synthetic sample data with monitoring and recording
 disabled. Build artifacts are placed under `build/` and are not source files.
 
-App artwork lives in `internal/assets/AppIcon.icon/Assets/`. The README selects
-separate light and dark artwork for contrast against both backgrounds. macOS builds made with Xcode 26 or later include the Icon Composer
+App artwork lives in `internal/assets/AppIcon.icon/Assets/`. The app and README
+select separate light and dark artwork so the symbol stays visible against both
+backgrounds. macOS builds made with Xcode 26 or later include the Icon Composer
 document for native Dock appearances and system backgrounds. Other builds use
 `Light.png` as the packaged icon.
 
