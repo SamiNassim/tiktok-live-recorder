@@ -8,14 +8,14 @@
     ],
     "webview": false
   },
+  "macos": {
+    "icon": "internal/assets/AppIcon.icon"
+  },
   "name": "TikTok Live Recorder",
   "out": "build",
   "resources": [
     "CREDITS.md",
     "LICENSE"
   ],
-  "version": "0.1.6",
-  "macos": {
-    "icon": "internal/assets/AppIcon.icon"
-  }
+  "version": "0.1.7"
 }
