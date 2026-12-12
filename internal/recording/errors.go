@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"tiktok-live-recorder/internal/fault"
@@ -39,6 +40,20 @@ func mediaInputFailure(err error) error {
 	return &processingError{error: err, repairable: !errors.As(err, &file)}
 }
 
+func recoveryFailure(recoveryErr, originalErr error) error {
+	message := "Could not recover the recording as MP4. Raw FLV kept"
+	if fault.RequiresAction(recoveryErr) {
+		message = fault.Reason(recoveryErr)
+	}
+	// Keep both causes for diagnostics. Only the recovery failure decides
+	// whether to try repair, since the original media error can mask an I/O
+	// or setup error during recovery.
+	return fault.Action(message, &processingError{
+		error:      errors.Join(recoveryErr, originalErr),
+		repairable: CanRepair(recoveryErr),
+	})
+}
+
 func processingFailure(ctxErr, err error, stderr, operation string) error {
 	if ctxErr != nil {
 		message := "Processing was interrupted; raw FLV kept"
@@ -61,6 +76,10 @@ func ffmpegCause(err error, stderr string) error {
 	return errors.Join(err, errors.New("FFmpeg output:\n"+stderr))
 }
 
+// FFmpeg's AAC decoder can report invalid SBR envelope or noise values
+// without a generic decoding error or a nonzero exit status.
+var invalidAACBandData = regexp.MustCompile(`\b(?:env|noise)_facs_q -?[0-9]+ is invalid\b`)
+
 func ffmpegMessage(operation, stderr string) (string, bool) {
 	message := "FFmpeg could not " + operation
 	if stderr == "" {
@@ -80,6 +99,7 @@ func ffmpegMessage(operation, stderr string) (string, bool) {
 		strings.Contains(text, "no such filter"), strings.Contains(text, "error applying option"), strings.Contains(text, "unable to parse option value"):
 		return message + ": check the custom output options", false
 	case strings.Contains(text, "invalid data found when processing input"),
+		invalidAACBandData.MatchString(text),
 		strings.Contains(text, "error while decoding"),
 		strings.Contains(text, "error decoding"),
 		strings.Contains(text, "error submitting packet to decoder"),

@@ -187,12 +187,7 @@ func processWithProgress(ctx context.Context, source string, cfg state.Config, r
 			if ctx.Err() != nil {
 				return ProcessedCopy{}, processingFailure(ctx.Err(), recoverErr, "", "recover the processed copy")
 			}
-			// The recovery failure decides eligibility. An earlier media error
-			// must not hide a later disk, encoder or settings failure.
-			return ProcessedCopy{}, fault.Action("Could not recover the recording as MP4. Raw FLV kept", &processingError{
-				error:      errors.Join(recoverErr, err),
-				repairable: CanRepair(recoverErr),
-			})
+			return ProcessedCopy{}, recoveryFailure(recoverErr, err)
 		}
 		reencoded = true
 		if len(args) > 0 {

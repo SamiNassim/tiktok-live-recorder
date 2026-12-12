@@ -50,6 +50,8 @@ func TestProcessingMessagesExplainDamagedMediaWithoutExposingDiagnostics(t *test
 		"corrupt decoded frame in stream 0",
 		"Packet corrupt (stream = 0, dts = 100)",
 		"Invalid NAL unit size (0 > 12)",
+		"[aac] env_facs_q 150 is invalid",
+		"[aac] noise_facs_q 90 is invalid",
 	} {
 		err := processingFailure(nil, errors.New("synthetic exit failure"), stderr, "verify the processed copy")
 		if got := fault.Reason(err); got != "The recording contains damaged or incomplete media data; raw FLV kept" {
@@ -108,6 +110,8 @@ func TestAutomaticRepairRequiresMediaFailure(t *testing.T) {
 		{"non monotonically increasing dts", true},
 		{"not currently supported in container", true},
 		{"No space left on device\nInvalid data found when processing input", false},
+		{"[aac] noise_facs_q 93 is invalid\nUnknown encoder 'synthetic'", false},
+		{"[aac] requested bitrate is invalid", false},
 		{"Permission denied\nInvalid NAL unit size", false},
 		{"Input/output error\nerror while decoding", false},
 		{"Read-only file system\nPacket corrupt", false},
@@ -136,6 +140,30 @@ func TestAutomaticRepairRequiresMediaFailure(t *testing.T) {
 	// A later recovery failure takes precedence over its original media error.
 	if CanRepair(&processingError{error: errors.Join(errors.New("encoder unavailable"), media)}) {
 		t.Fatal("an earlier input error hid the failed recovery stage")
+	}
+}
+
+func TestRecoveryAfterTimestampRewindRecognizesAACDamage(t *testing.T) {
+	rewind := &flvTimestampRewind{kind: 9, before: 4800, after: 4000}
+	const diagnostic = "[aac] env_facs_q 162 is invalid"
+	for _, tc := range []struct {
+		stderr string
+		repair bool
+		reason string
+	}{
+		{diagnostic, true, "damaged or incomplete media"},
+		{diagnostic + "\nNo space left on device", false, "disk is full"},
+	} {
+		// Strict recovery also rejects error diagnostics on a zero exit.
+		failure := processingFailure(nil, errors.New("FFmpeg reported errors"), tc.stderr, "encode a continuous MP4")
+		err := recoveryFailure(failure, rewind)
+		if CanRepair(err) != tc.repair || !strings.Contains(fault.Reason(err), tc.reason) {
+			t.Fatalf("unexpected recovery decision: repair=%v, reason=%q", CanRepair(err), fault.Reason(err))
+		}
+		details := fault.Details(err)
+		if !strings.Contains(details, rewind.Error()) || !strings.Contains(details, tc.stderr) {
+			t.Fatal("lost the scan or recovery diagnostic", details)
+		}
 	}
 }
 
