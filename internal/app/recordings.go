@@ -1,7 +1,9 @@
 package app
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -78,6 +80,31 @@ func (a *application) canConvert(r state.Recording) bool {
 		!r.RawDeleted && r.Path != "" && !r.EndedAt.IsZero()
 }
 
+// RawDeleted only tracks app cleanup. Check the original when the action is
+// chosen so external moves, deletions and restores take effect immediately.
+func (a *application) withOriginalFLV(path string, action func(string)) {
+	check := func() {
+		info, err := os.Stat(path)
+		a.update(func() {
+			switch {
+			case errors.Is(err, os.ErrNotExist):
+				a.message = "Original FLV not found. It may have been moved or deleted."
+			case err != nil || !info.Mode().IsRegular():
+				a.message = "Cannot access the original FLV. Check the recording drive and file permissions."
+			default:
+				action(path)
+			}
+		})
+	}
+	// A disconnected recording drive can be slow. Only the window can
+	// dispatch the result back to its UI thread.
+	if a.window == nil {
+		check()
+		return
+	}
+	go check()
+}
+
 func (a *application) recordingMenu(m *ui.Menu, r state.Recording, services ui.Services) {
 	path := recordingPlaybackPath(r)
 	if m.Item("Open recording").Disabled(a.busy || path == "" || r.EndedAt.IsZero()).Chosen() {
@@ -92,13 +119,15 @@ func (a *application) recordingMenu(m *ui.Menu, r state.Recording, services ui.S
 	if r.ProcessedPath != "" {
 		m.Separator()
 		if m.Item("Open original FLV").Disabled(a.busy || r.RawDeleted || r.Path == "" || r.EndedAt.IsZero()).Chosen() {
-			a.work(func() error { return mygo.Shell.OpenPath(r.Path) })
+			a.withOriginalFLV(r.Path, func(path string) {
+				a.work(func() error { return mygo.Shell.OpenPath(path) })
+			})
 		}
 		if m.Item("Show original FLV in folder").Disabled(r.RawDeleted || r.Path == "").Chosen() {
-			a.reveal(r.Path)
+			a.withOriginalFLV(r.Path, a.reveal)
 		}
 		if m.Item("Copy original FLV path").Disabled(r.RawDeleted || r.Path == "").Chosen() {
-			services.WriteClipboard(r.Path)
+			a.withOriginalFLV(r.Path, services.WriteClipboard)
 		}
 	}
 	{

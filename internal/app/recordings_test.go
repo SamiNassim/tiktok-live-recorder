@@ -57,6 +57,9 @@ func TestRecordingMenusCoverFullRowAndCopyPath(t *testing.T) {
 	a.page = "recordings"
 	now := time.Now()
 	path := filepath.Join(t.TempDir(), "demo.flv")
+	if err := os.WriteFile(path, []byte("synthetic original"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	processed := filepath.Join(t.TempDir(), "demo.mkv")
 	rawOnly := filepath.Join(t.TempDir(), "raw-only.flv")
 	a.data.Recordings = []state.Recording{
@@ -134,6 +137,55 @@ func TestRecordingMenusCoverFullRowAndCopyPath(t *testing.T) {
 		}
 	}
 	tt.CloseMenu()
+}
+
+func TestOriginalFLVActionsCheckFileWhenChosen(t *testing.T) {
+	for _, action := range []string{"Show original FLV in folder", "Copy original FLV path", "Open original FLV"} {
+		t.Run(action, func(t *testing.T) {
+			a := accountFixture(t)
+			a.preview, a.page = false, "recordings"
+			dir := t.TempDir()
+			raw, processed := filepath.Join(dir, "demo.flv"), filepath.Join(dir, "demo.processed.mp4")
+			for _, path := range []string{raw, processed} {
+				if err := os.WriteFile(path, []byte("synthetic recording"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := state.Recording{ID: "done", Name: "Completed Demo", Path: raw, ProcessedPath: processed, EndedAt: time.Now()}
+			a.data.Recordings = []state.Recording{r}
+			tt := ui.NewTester(a.view, 1050, 650)
+			row, ok := tt.Find(r.Name)
+			if !ok {
+				t.Fatal("recording row missing")
+			}
+			tt.SetClipboard("previous clipboard")
+			tt.RightClickAt(row.X, row.Y+row.H/2)
+			// The user can delete the file even while the menu is open.
+			if err := os.Remove(raw); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.ChooseMenuItem(action); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.HasText("Original FLV not found. It may have been moved or deleted.") {
+				t.Fatal("missing original did not show an error toast", tt.Texts())
+			}
+			if tt.Clipboard() != "previous clipboard" || a.busy || a.data.Recordings[0] != r {
+				t.Fatal("missing original changed the clipboard, started work or changed history")
+			}
+			tt.RightClickAt(row.X, row.Y+row.H/2)
+			if err := tt.ChooseMenuItem("Copy file path"); err != nil || tt.Clipboard() != processed {
+				t.Fatal("the processed copy should remain available", err)
+			}
+			if err := os.WriteFile(raw, []byte("restored original"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			tt.RightClickAt(row.X, row.Y+row.H/2)
+			if err := tt.ChooseMenuItem("Copy original FLV path"); err != nil || tt.Clipboard() != raw {
+				t.Fatal("restored original was not available", err)
+			}
+		})
+	}
 }
 
 func TestRecordingConversionMenuAvailability(t *testing.T) {
