@@ -157,22 +157,28 @@ func processWithProgress(ctx context.Context, source string, cfg state.Config, r
 	if len(args) > 0 {
 		outputArgs = args
 	}
-	var codecChange *videoCodecChange
-	var rewind *flvTimestampRewind
-	var truncated *flvTruncatedTail
 	var diagnostics string
 	reencoded := repair
 	if repair {
 		diagnostics, err = repairMP4Progress(ctx, path, source, staged, report)
 	} else {
-		err = copyFLV(ctx, path, source, staged, outputArgs, report)
+		reportPhase(report, "Analyzing FLV")
+		err = scanFLV(ctx, source)
+		if ctx.Err() != nil {
+			return ProcessedCopy{}, processingFailure(ctx.Err(), err, "", "analyze the recording")
+		}
+		if err == nil {
+			err = copyFLV(ctx, path, source, staged, outputArgs, report)
+		} else if !needsFLVRecovery(err) {
+			return ProcessedCopy{}, fault.Action("Could not read the recording for analysis. Raw FLV kept", err)
+		}
 	}
 	if err == nil {
 		err = verifyCopyProgress(ctx, path, staged, report)
 	}
-	// The original remains available even when recovery needs to change the
-	// encoded picture or repair the timeline.
-	if !repair && ctx.Err() == nil && err != nil && (errors.As(err, &codecChange) || errors.As(err, &rewind) || errors.As(err, &truncated) || canRecoverMP4(err)) {
+	// The scan and the converter report the same FLV issues. Some problems
+	// only become visible when FFmpeg converts or verifies the media.
+	if !repair && err != nil && ctx.Err() == nil && (needsFLVRecovery(err) || canRecoverMP4(err)) {
 		if removeErr := os.Remove(staged); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 			return ProcessedCopy{}, fault.Action("Could not clear the incomplete MP4. Raw FLV kept", errors.Join(removeErr, err))
 		}

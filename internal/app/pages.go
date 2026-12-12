@@ -537,7 +537,7 @@ func (a *application) settings(c *ui.Context) {
 func (a *application) dialogs(c *ui.Context) {
 	a.ffmpegDialog(c)
 	a.recordingHistoryDialog(c)
-	a.recordingRepairDialog(c)
+	a.recordingConversionDialog(c)
 	ui.Modal(c, &a.addOpen, func() {
 		ui.Text(c, "Add a streamer").FontSize(22).FontWeight(600)
 		ui.Text(c, "Paste a TikTok profile/live URL, or enter a username.").TextColor(c.Theme().TextMuted)

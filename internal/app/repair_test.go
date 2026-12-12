@@ -16,13 +16,17 @@ import (
 	"tiktok-live-recorder/internal/state"
 )
 
-func TestRepairMenuRequiresConfirmationAndExplainsTradeoffs(t *testing.T) {
+func TestConversionDialogDefaultsToAutomaticAndExplainsRepair(t *testing.T) {
 	for _, theme := range []string{"light", "dark"} {
 		for _, width := range []int{1050, 1400} {
 			t.Run(fmt.Sprintf("%s-%d", theme, width), func(t *testing.T) {
 				a := accountFixture(t)
 				a.preview, a.page, a.cfg.Theme = false, "recordings", theme
 				a.cfg.FFmpegArgs = "-c copy"
+				a.cfg.DeleteRawAfterProcessing = true
+				if err := a.store.SaveConfig(a.cfg); err != nil {
+					t.Fatal(err)
+				}
 				// Opening and canceling the modal must never call this engine.
 				a.engine = &monitor.Engine{}
 				now := time.Now()
@@ -34,17 +38,30 @@ func TestRepairMenuRequiresConfirmationAndExplainsTradeoffs(t *testing.T) {
 					t.Fatal("recording row is missing")
 				}
 				tt.RightClickAt(row.X, row.Y+row.H/2)
-				if err := tt.ChooseMenuItem("Repair recording…"); err != nil {
+				if slices.Contains(tt.Menu(), "Repair recording…") {
+					t.Fatal("repair still has a separate menu item")
+				}
+				if err := tt.ChooseMenuItem("Convert again…"); err != nil {
 					t.Fatal(err)
 				}
 				tt.Advance(300 * time.Millisecond)
-				if !a.repairOpen || a.repairTarget.ID != r.ID || a.engine.IsProcessing(r.Path) {
-					t.Fatal("repair did not wait for confirmation or targeted the wrong recording")
+				if !a.conversionOpen || a.conversionTarget.ID != r.ID || a.forceRepair || a.engine.IsProcessing(r.Path) {
+					t.Fatal("conversion did not wait for confirmation with automatic selected")
+				}
+				if !tt.HasText("Your cleanup setting may delete the original FLV after verification. Recovery and repair always keep it.") {
+					t.Fatal("automatic conversion did not explain raw cleanup", tt.Texts())
+				}
+				if err := tt.Click("Force repair"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(300 * time.Millisecond)
+				if !a.forceRepair || a.engine.IsProcessing(r.Path) {
+					t.Fatal("selecting repair should only change the conversion method")
 				}
 				for _, want := range []string{
-					"Try to repair this recording?", r.Path, "more tolerant conversion", "tries repair automatically",
-					"visual glitches", "audio sync issues", "always kept", "may still fail",
-					"Custom output options are not used for repair.", "Create repaired MP4",
+					"Convert recording", r.Path, "Automatic (recommended)", "try repair automatically",
+					"Force repair", "skipped or reconstructed", "visual glitches", "audio sync issues",
+					"always kept", "Repair ignores custom FFmpeg output options.", "Convert",
 				} {
 					found := false
 					for _, text := range tt.Texts() {
@@ -75,10 +92,10 @@ func TestRepairMenuRequiresConfirmationAndExplainsTradeoffs(t *testing.T) {
 				}
 				a.busy = true
 				tt.Frame()
-				if err := tt.Click("Create repaired MP4"); err != nil {
+				if err := tt.Click("Convert"); err != nil {
 					t.Fatal(err)
 				}
-				if !a.repairOpen || a.engine.IsProcessing(r.Path) {
+				if !a.conversionOpen || a.engine.IsProcessing(r.Path) {
 					t.Fatal("a disabled confirmation queued repair")
 				}
 				a.busy = false
@@ -86,8 +103,23 @@ func TestRepairMenuRequiresConfirmationAndExplainsTradeoffs(t *testing.T) {
 				if err := tt.Click("Cancel"); err != nil {
 					t.Fatal(err)
 				}
-				if a.repairOpen || a.repairTarget.ID != "" || a.engine.IsProcessing(r.Path) {
+				if a.conversionOpen || a.conversionTarget.ID != "" || a.forceRepair || a.engine.IsProcessing(r.Path) {
 					t.Fatal("cancel retained the repair target or started a repair")
+				}
+				tt.RightClickAt(row.X, row.Y+row.H/2)
+				if err := tt.ChooseMenuItem("Convert again…"); err != nil {
+					t.Fatal(err)
+				}
+				if !a.conversionOpen || a.forceRepair {
+					t.Fatal("force repair carried over to a new conversion")
+				}
+				for _, option := range []string{"Force repair", "Automatic (recommended)"} {
+					if err := tt.Click(option); err != nil {
+						t.Fatal(err)
+					}
+					if a.forceRepair != (option == "Force repair") {
+						t.Fatal("radio button did not select", option)
+					}
 				}
 			})
 		}
@@ -114,7 +146,7 @@ func TestRepairRowsShowModeCancellationAndFailureToast(t *testing.T) {
 	if !slices.Contains(tt.Menu(), "Cancel repair") {
 		t.Fatal("repair has no cancellation action", tt.Menu())
 	}
-	if err := tt.ChooseMenuItem("Repair recording…"); err == nil {
+	if err := tt.ChooseMenuItem("Converting to MP4…"); err == nil {
 		t.Fatal("a second repair can be started during processing")
 	}
 	tt.CloseMenu()

@@ -61,8 +61,8 @@ type application struct {
 	streamSelected                  int
 	settingsScroll                  ui.ScrollState
 	clearHistoryOpen                bool
-	repairOpen                      bool
-	repairTarget                    state.Recording
+	conversionOpen, forceRepair     bool
+	conversionTarget                state.Recording
 	accountSettingsRequested        bool
 	toasts                          []string
 	processingFailures              []monitor.ProcessingFailure

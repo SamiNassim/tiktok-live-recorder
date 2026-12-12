@@ -103,6 +103,9 @@ func TestRepairToleratesDamageAndVerifiesSeparateCopies(t *testing.T) {
 			if kind != "timestamp reset" && copy.Diagnostics == "" {
 				t.Fatal("tolerated decoder errors were not retained for the log")
 			}
+			if phases["Analyzing FLV"] || phases["Creating MP4"] || phases["Preparing recovery"] {
+				t.Fatal("forced repair ran automatic conversion steps", phases)
+			}
 			for _, phase := range []string{"Preparing repair", "Repairing MP4", "Verifying MP4", "Saving MP4"} {
 				if !phases[phase] {
 					t.Fatal("repair skipped a required phase", phase)

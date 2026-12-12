@@ -68,7 +68,7 @@ func TestConversionProgressAndReconversionPreservePreviousFiles(t *testing.T) {
 		phases[p.Phase] = true
 		mediaTime = max(mediaTime, p.MediaTime)
 	}
-	for _, phase := range []string{"Creating MP4", "Verifying MP4", "Saving MP4"} {
+	for _, phase := range []string{"Analyzing FLV", "Creating MP4", "Verifying MP4", "Saving MP4"} {
 		if !phases[phase] {
 			t.Fatal("conversion phase was not reported", phase, updates)
 		}

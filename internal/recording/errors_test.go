@@ -158,8 +158,16 @@ func TestProcessingReportsCodecChangeEvenWhenFFmpegExitsWithError(t *testing.T) 
 	if output.Path != "" || !fault.RequiresAction(err) || !strings.Contains(details, "FLV video tag at byte 46: FLV video codec changed from h264 to hevc") {
 		t.Fatalf("lost the FLV input failure: %s", details)
 	}
-	if !strings.Contains(details, "FFmpeg output:\n") {
-		t.Fatalf("lost FFmpeg stderr: %s", details)
+	if !strings.Contains(details, "invalid FLV sequence header") || strings.Contains(details, "FFmpeg output:") {
+		t.Fatalf("analysis should report the failed recovery without running FFmpeg: %s", details)
+	}
+	// Exercise the streaming reader separately. If a change surfaces after
+	// analysis, preserve both its location and the failing FFmpeg output.
+	staged := filepath.Join(t.TempDir(), "staged.mp4")
+	err = copyFLV(t.Context(), path, source, staged, []string{"-c", "copy"}, nil)
+	details = fault.Details(err)
+	if !needsFLVRecovery(err) || !strings.Contains(details, "FLV video tag at byte 46: FLV video codec changed from h264 to hevc") || !strings.Contains(details, "FFmpeg output:\n") {
+		t.Fatalf("lost the input failure or FFmpeg stderr: %s", details)
 	}
 	if got, err := os.ReadFile(source); err != nil || !bytes.Equal(got, raw) {
 		t.Fatal("failed processing changed the original FLV", err)

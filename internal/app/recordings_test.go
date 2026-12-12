@@ -148,10 +148,10 @@ func TestRecordingConversionMenuAvailability(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, 1400, 900)
 	for _, test := range []struct{ name, action string }{
-		{"Failed Demo", "Retry MP4 conversion"},
-		{"Raw Demo", "Convert to MP4"},
-		{"Active Demo", "Convert to MP4"},
-		{"Deleted Demo", "Convert to MP4"},
+		{"Failed Demo", "Retry MP4 conversion…"},
+		{"Raw Demo", "Convert to MP4…"},
+		{"Active Demo", "Convert to MP4…"},
+		{"Deleted Demo", "Convert to MP4…"},
 	} {
 		label, ok := tt.Find(test.name)
 		if !ok {
@@ -164,11 +164,8 @@ func TestRecordingConversionMenuAvailability(t *testing.T) {
 		if err := tt.ChooseMenuItem(test.action); err == nil {
 			t.Fatal("conversion enabled in preview or for an unavailable original", test.name)
 		}
-		if !slices.Contains(tt.Menu(), "Repair recording…") {
-			t.Fatal("repair action missing", test.name)
-		}
-		if err := tt.ChooseMenuItem("Repair recording…"); err == nil {
-			t.Fatal("repair enabled in preview or for an unavailable original", test.name)
+		if slices.Contains(tt.Menu(), "Repair recording…") {
+			t.Fatal("repair must be offered inside the conversion dialog", test.name)
 		}
 		tt.CloseMenu()
 	}
@@ -297,7 +294,7 @@ func testRecordingConversionRow(t *testing.T, theme string, width int) {
 		t.Fatal("active conversion has no cancellation action")
 	}
 	tt.CloseMenu()
-	for _, phase := range []string{"Preparing recovery", "Verifying MP4", "Saving MP4", "Finishing conversion", "Canceling conversion"} {
+	for _, phase := range []string{"Analyzing FLV", "Preparing recovery", "Verifying MP4", "Saving MP4", "Finishing conversion", "Canceling conversion"} {
 		job.Progress.Phase = phase
 		a.snapshot.Processing[r.Path] = job
 		tt.Frame()
@@ -310,7 +307,7 @@ func testRecordingConversionRow(t *testing.T, theme string, width int) {
 		t.Fatal("completed conversion did not restore the playback filename")
 	}
 	tt.RightClickAt(label.X, label.Y+label.H/2)
-	if !slices.Contains(tt.Menu(), "Convert again") {
+	if !slices.Contains(tt.Menu(), "Convert again…") {
 		t.Fatal("existing playback copy cannot be converted again")
 	}
 	tt.CloseMenu()

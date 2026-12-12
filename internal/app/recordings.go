@@ -35,7 +35,7 @@ func conversionStatus(job monitor.ProcessingState) string {
 	switch job.Progress.Phase {
 	case "Preparing conversion", "Preparing repair":
 		phase = "Preparing"
-	case "Preparing recovery", "Applying options":
+	case "Analyzing FLV", "Preparing recovery", "Applying options":
 		phase = job.Progress.Phase
 	case "Encoding MP4":
 		phase = "Encoding"
@@ -73,6 +73,11 @@ func conversionDetails(job monitor.ProcessingState, now time.Time) string {
 	return strings.Join(parts, "\n")
 }
 
+func (a *application) canConvert(r state.Recording) bool {
+	return !a.busy && !a.preview && a.engine != nil && !a.recordingProcessing(r) &&
+		!r.RawDeleted && r.Path != "" && !r.EndedAt.IsZero()
+}
+
 func (a *application) recordingMenu(m *ui.Menu, r state.Recording, services ui.Services) {
 	path := recordingPlaybackPath(r)
 	if m.Item("Open recording").Disabled(a.busy || path == "" || r.EndedAt.IsZero()).Chosen() {
@@ -98,28 +103,17 @@ func (a *application) recordingMenu(m *ui.Menu, r state.Recording, services ui.S
 	}
 	{
 		m.Separator()
-		label := "Convert to MP4"
+		label := "Convert to MP4…"
 		processing := a.recordingProcessing(r)
 		if processing {
 			label = "Converting to MP4…"
 		} else if r.ProcessedPath != "" {
-			label = "Convert again"
+			label = "Convert again…"
 		} else if r.Error != "" {
-			label = "Retry MP4 conversion"
+			label = "Retry MP4 conversion…"
 		}
-		if m.Item(label).Disabled(a.busy || a.preview || a.engine == nil || processing || r.RawDeleted || r.Path == "" || r.EndedAt.IsZero()).Chosen() {
-			a.work(func() error {
-				if err := a.engine.RetryProcessing(r.ID); err != nil {
-					return err
-				}
-				a.update(func() {
-					a.toasts = append(a.toasts, "MP4 conversion queued. The original FLV is kept until processing completes.")
-				})
-				return nil
-			})
-		}
-		if m.Item("Repair recording…").Disabled(a.busy || a.preview || a.engine == nil || processing || r.RawDeleted || r.Path == "" || r.EndedAt.IsZero()).Chosen() {
-			a.repairTarget, a.repairOpen = r, true
+		if m.Item(label).Disabled(!a.canConvert(r)).Chosen() {
+			a.conversionTarget, a.conversionOpen, a.forceRepair = r, true, false
 		}
 		cancelLabel := "Cancel conversion"
 		if a.snapshot.Processing[r.Path].Repair {
@@ -141,37 +135,56 @@ func (a *application) recordingMenu(m *ui.Menu, r state.Recording, services ui.S
 	}
 }
 
-func (a *application) recordingRepairDialog(c *ui.Context) {
-	ui.Modal(c, &a.repairOpen, func() {
-		r := a.repairTarget
-		ui.Text(c, "Try to repair this recording?").FontSize(22).FontWeight(600)
-		ui.Text(c, filepath.Base(r.Path)).FontSize(12).TextColor(c.Theme().TextMuted).Width(440)
-		ui.Text(c, "Start with a more tolerant conversion to create a new playback copy. Normal conversion tries repair automatically if damaged media prevents it from finishing.").Width(440)
-		ui.Text(c, "Damaged video or audio may be skipped or reconstructed. The repaired copy may contain visual glitches, gaps, audio sync issues, or reduced quality.").Width(440)
-		ui.Text(c, "The original FLV and any existing MP4 copies are always kept. Repair can take longer and may still fail.").Width(440)
-		if strings.TrimSpace(a.cfg.FFmpegArgs) != "" {
-			ui.Text(c, "Custom output options are not used for repair.").FontSize(12).TextColor(c.Theme().TextMuted).Width(440)
+func (a *application) recordingConversionDialog(c *ui.Context) {
+	ui.Modal(c, &a.conversionOpen, func() {
+		r := a.conversionTarget
+		const width = 440
+		muted := c.Theme().TextMuted
+		ui.Text(c, "Convert recording").FontSize(22).FontWeight(600)
+		ui.Text(c, filepath.Base(r.Path)).FontSize(12).TextColor(muted).Width(width).SingleLine().Tooltip(r.Path)
+		ui.RadioGroup(c, func() {
+			ui.Radio(c, &a.forceRepair, false, "Automatic (recommended)")
+			ui.Text(c, "Analyze the FLV and choose how to convert it. If damaged media prevents conversion, try repair automatically.").FontSize(13).TextColor(muted).Width(width).Padding(0, 0, 6, 24)
+			ui.Radio(c, &a.forceRepair, true, "Force repair")
+			ui.Text(c, "Skip normal conversion and re-encode with more tolerant settings. Damaged video or audio may be skipped or reconstructed.").FontSize(13).TextColor(muted).Width(width).Padding(0, 0, 0, 24)
+		}).Label("Conversion method")
+
+		cfg := a.store.Config()
+		if a.forceRepair {
+			ui.Text(c, "Repair may leave visual glitches, gaps or audio sync issues. The original FLV and existing copies are always kept.").Width(width)
+			if strings.TrimSpace(cfg.FFmpegArgs) != "" {
+				ui.Text(c, "Repair ignores custom FFmpeg output options.").FontSize(12).TextColor(muted).Width(width)
+			}
+		} else if cfg.PostProcess && cfg.DeleteRawAfterProcessing {
+			ui.Text(c, "Your cleanup setting may delete the original FLV after verification. Recovery and repair always keep it.").Width(width)
+		} else {
+			ui.Text(c, "The original FLV and existing copies are kept.").Width(width)
 		}
 		ui.Row(c).Justify(ui.End).Gap(10).Children(func() {
 			if ui.Button(c, "Cancel").Clicked() {
-				a.repairOpen = false
+				a.conversionOpen = false
 			}
-			if ui.PrimaryButton(c, "Create repaired MP4").Disabled(a.busy || a.preview || a.engine == nil || a.recordingProcessing(r) || r.RawDeleted || r.Path == "" || r.EndedAt.IsZero()).Clicked() {
+			if ui.PrimaryButton(c, "Convert").Disabled(!a.canConvert(r)).Clicked() {
+				queue := a.engine.RetryProcessing
+				message := "MP4 conversion queued. The original FLV is kept until processing completes."
+				if a.forceRepair {
+					queue = a.engine.RepairRecording
+					message = "Recording repair queued. The original FLV and existing MP4 copies will be kept."
+				}
 				a.work(func() error {
-					if err := a.engine.RepairRecording(r.ID); err != nil {
+					if err := queue(r.ID); err != nil {
 						return err
 					}
-					a.update(func() {
-						a.toasts = append(a.toasts, "Recording repair queued. The original FLV and existing MP4 copies will be kept.")
-					})
+					a.update(func() { a.toasts = append(a.toasts, message) })
 					return nil
 				})
-				a.repairOpen = false
+				a.conversionOpen = false
 			}
 		})
 	})
-	if !a.repairOpen {
-		a.repairTarget = state.Recording{}
+	if !a.conversionOpen {
+		a.conversionTarget = state.Recording{}
+		a.forceRepair = false
 	}
 }
 

@@ -171,14 +171,19 @@ default. After the recording ends, the app creates a separate
 `.processed.mp4` file in the background and decodes it from start to finish
 before making it available for playback.
 
-Compatible streams are copied without re-encoding. If the recording switches
-between HEVC and H.264, has invalid picture timestamps, or ends in a partial
-packet, the app automatically makes a continuous H.264 MP4 with AAC audio when
-audio is present. Recovery keeps
-every decoded picture and repairs backward or duplicate picture times in the
-processed copy. Incomplete final packets are omitted only from recovery inputs;
-the original FLV is kept. Re-encoding takes longer and can change
-picture quality. FFmpeg needs an H.264 encoder such as libx264 for this step.
+Automatic conversion first scans the FLV packet headers without decoding the
+recording. If it detects a switch between HEVC and H.264, timestamps that move
+backward, duplicate video decode times, or a partial final packet, it skips
+the stream copy and starts recovery. Otherwise, it copies compatible streams
+without re-encoding by default. Some timing problems only become apparent
+during conversion or verification and can still trigger recovery.
+
+Recovery creates a continuous H.264 MP4 with AAC audio when audio is present.
+It keeps every decoded picture and corrects backward or duplicate picture
+times in the processed copy. Recovery omits incomplete final packets from
+its temporary inputs and keeps the original FLV. Re-encoding takes longer
+and can change picture quality. FFmpeg needs an H.264 encoder such as
+libx264 for this step.
 HEVC stream copies still require a player that supports HEVC. Existing MKV and
 TS copies remain accessible from recording history.
 
@@ -202,31 +207,30 @@ provides separate actions for the original FLV while it is retained. A recording
 stays in history after automatic FLV cleanup. Until a copy is ready, or if
 processing is disabled or fails, the raw file remains available.
 
-To process a saved FLV, right-click its completed history row and choose
-**Convert to MP4** or **Retry MP4 conversion**. The status shows the current
-stage and one estimated overall percentage across conversion and verification.
-These actions use the same automatic repair fallback as newly completed
-recordings. Recovery or repair can add work and revise the overall estimate; it
-measures media work, not time remaining. Hover over the status for processed media
-time, conversion speed, and elapsed time. **Cancel conversion** stops one job independently
-of monitoring and recording. Conversion has no fixed time limit; quitting the
-app cancels it and keeps the raw FLV.
+To process a saved FLV, right-click its completed row in **Recordings** and
+choose **Convert to MP4…**, **Retry MP4 conversion…**, or **Convert again…**.
+Select a method and click **Convert**. Each new MP4 gets a separate filename.
+History switches to the new copy only after verification. Previous copies
+are never overwritten.
 
-If a playback copy already exists and the original FLV is retained, choose
-**Convert again** to process it with the current settings. It creates a separate
-numbered MP4, keeps the previous copy, and updates history only after the new
-copy passes verification. Existing processed copies are never overwritten.
+- **Automatic (recommended)** uses the same analysis, saved output options,
+  recovery and repair fallback as a newly completed recording. It is selected
+  each time the dialog opens. Processing after recording always uses this
+  method without opening a dialog.
+- **Force repair** skips analysis and normal conversion. It re-encodes with
+  tolerant decoding and ignores custom output options. Use it if a verified
+  copy still has playback issues. It can skip or reconstruct damaged media,
+  leaving glitches, gaps, audio sync issues or reduced quality. Repair always
+  keeps the original FLV, even when automatic cleanup is enabled. The app
+  verifies the separate `.repaired.mp4` before using it for playback.
 
-To skip normal conversion and start with repair, choose **Repair recording…**
-and review the explanation before clicking **Create repaired MP4**. This uses
-tolerant decoding and re-encodes the recording with the app's repair settings,
-ignoring custom output options. Damaged media may be skipped or reconstructed, so visual glitches,
-gaps, audio sync issues, or reduced quality can remain. A separate `.repaired.mp4`
-is checked from start to finish before it becomes the playback copy. The original
-FLV and all previous copies are always kept, including when automatic raw cleanup
-is enabled. Repairs share the conversion queue and can be stopped with **Cancel
-repair**. Failures show a readable toast and the same explanation in Logs;
-diagnostic details retain FFmpeg's error output.
+The status shows the current stage and one estimated overall percentage across
+conversion and verification. Recovery or repair can add work and revise the
+estimate, which measures media work. Hover over the status for
+processed media time, conversion speed and elapsed time. **Cancel conversion**
+or **Cancel repair** stops one job independently of monitoring and recording.
+Conversion has no fixed time limit. Quitting the app cancels it and keeps the
+raw FLV. Failures appear in a notification and in Logs with FFmpeg diagnostics.
 
 Leave **Custom FFmpeg output options** blank for automatic processing.
 The field accepts output options only. The app supplies the input and output

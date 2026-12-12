@@ -89,9 +89,13 @@ func TestProcessingRecoversPictureTimestampJitter(t *testing.T) {
 			if test.custom {
 				cfg.FFmpegArgs = "-map 0:v:0 -map 0:a:0 -c copy -movflags +faststart"
 			}
-			copy, err := Process(ctx, source, cfg)
+			phases := make(map[string]bool)
+			copy, err := ProcessWithProgress(ctx, source, cfg, func(p Progress) { phases[p.Phase] = true })
 			if err != nil {
 				t.Fatal(fault.Details(err))
+			}
+			if !phases["Analyzing FLV"] || phases["Creating MP4"] || !phases["Encoding MP4"] || !phases["Verifying MP4"] || phases["Applying options"] != test.custom {
+				t.Fatal("analysis did not go straight to recovery with the requested options", phases)
 			}
 			if !copy.Reencoded {
 				t.Fatal("invalid presentation timestamps did not trigger recovery")
@@ -280,9 +284,13 @@ func TestProcessingRecoversResolutionAndCodecChangesWithOverlap(t *testing.T) {
 	}
 	cfg := state.Defaults()
 	cfg.FFmpegPath, cfg.DeleteRawAfterProcessing = path, true
-	copy, err := Process(ctx, source, cfg)
+	phases := make(map[string]bool)
+	copy, err := ProcessWithProgress(ctx, source, cfg, func(p Progress) { phases[p.Phase] = true })
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !phases["Analyzing FLV"] || phases["Creating MP4"] || !phases["Preparing recovery"] {
+		t.Fatal("mixed codecs should go straight to recovery", phases)
 	}
 	if !copy.Reencoded || filepath.Ext(copy.Path) != ".mp4" {
 		t.Fatal("expected automatic MP4 recovery")
