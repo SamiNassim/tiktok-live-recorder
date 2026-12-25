@@ -104,7 +104,7 @@ func TestAvatarCacheEvictsOldImagesAndRemovedTargets(t *testing.T) {
 	a := accountFixture(t)
 	for i := range maxCachedAvatars + 1 {
 		address := fmt.Sprintf("https://images.example.invalid/%d.png", i)
-		a.snapshot.Rows = append(a.snapshot.Rows, monitor.Row{Streamer: state.Streamer{ID: fmt.Sprint(i), Avatar: address}})
+		a.snapshot.Rows = append(a.snapshot.Rows, monitor.Row{Streamer: state.Streamer{ID: fmt.Sprintf("test-%d", i), Avatar: address}})
 	}
 	for i := range maxCachedAvatars {
 		a.keepAvatar(a.snapshot.Rows[i].Streamer.Avatar, a.logo)

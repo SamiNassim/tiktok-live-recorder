@@ -16,8 +16,8 @@ import (
 
 func TestDefaultSortAndLogOrder(t *testing.T) {
 	now := time.Now()
-	rows := []monitor.Row{{Streamer: state.Streamer{ID: "old", LastRecordedAt: now.Add(-time.Hour)}}, {Streamer: state.Streamer{ID: "new", LastRecordedAt: now}}}
-	if got := filteredRows(rows, "", "All statuses", "All priorities", "Last recorded"); got[0].Streamer.ID != "new" {
+	rows := []monitor.Row{{Streamer: state.Streamer{ID: "test-old", LastRecordedAt: now.Add(-time.Hour)}}, {Streamer: state.Streamer{ID: "test-new", LastRecordedAt: now}}}
+	if got := filteredRows(rows, "", "All statuses", "All priorities", "Last recorded"); got[0].Streamer.ID != "test-new" {
 		t.Fatal(got)
 	}
 	entries := []logging.Entry{{Sequence: 2, Time: now, Level: "WARN"}, {Sequence: 1, Time: now.Add(-time.Minute), Level: "WARN"}, {Sequence: 3, Time: now, Level: "INFO"}}
@@ -31,7 +31,7 @@ func TestDefaultSortAndLogOrder(t *testing.T) {
 
 func TestIndependentPauseAndLiveFilters(t *testing.T) {
 	rows := []monitor.Row{
-		{Streamer: state.Streamer{ID: "recording"}, Status: "Recording", Live: true},
+		{Streamer: state.Streamer{ID: "test-recording"}, Status: "Recording", Live: true},
 		{Streamer: state.Streamer{ID: "live-paused", RecordingPaused: true}, Status: "Live", Live: true},
 		{Streamer: state.Streamer{ID: "offline-paused", RecordingPaused: true}, Status: "Offline"},
 		{Streamer: state.Streamer{ID: "monitoring-paused", Paused: true}, Status: "Monitoring paused", Live: true},

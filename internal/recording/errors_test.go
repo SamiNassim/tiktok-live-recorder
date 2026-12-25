@@ -211,7 +211,7 @@ func TestRecordingFolderFailureIsActionable(t *testing.T) {
 	cfg.RecordingPath = parent
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	_, err := start(ctx, cancel, state.Streamer{ID: "demo_creator"}, cfg, io.NopCloser(strings.NewReader("raw video")))
+	_, err := start(ctx, cancel, state.Streamer{ID: "demo-creator"}, cfg, io.NopCloser(strings.NewReader("raw video")))
 	if err == nil || !fault.RequiresAction(err) || !strings.Contains(err.Error(), "recording folder") {
 		t.Fatal("local recording failure was not actionable", err)
 	}

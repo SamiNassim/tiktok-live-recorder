@@ -15,7 +15,7 @@ func TestSnapshotReusesRowsUntilObservableStateChanges(t *testing.T) {
 	e := &Engine{store: store, items: map[string]*item{}}
 
 	for i := range 50 {
-		id := fmt.Sprintf("creator_%d", i)
+		id := fmt.Sprintf("creator-%d", i)
 		e.items[id] = &item{row: Row{Streamer: state.Streamer{ID: id}, Status: "Offline"}}
 	}
 	previous := e.Snapshot()
@@ -28,7 +28,7 @@ func TestSnapshotReusesRowsUntilObservableStateChanges(t *testing.T) {
 	if n := testing.AllocsPerRun(100, func() { e.SnapshotIfChanged(previous) }); n != 0 {
 		t.Fatal("idle snapshot allocates", n)
 	}
-	e.items["creator_0"].row.NextCheck = time.Now()
+	e.items["creator-0"].row.NextCheck = time.Now()
 	next, changed := e.SnapshotIfChanged(previous)
 	if !changed {
 		t.Fatal("queue change was missed")
@@ -36,7 +36,7 @@ func TestSnapshotReusesRowsUntilObservableStateChanges(t *testing.T) {
 	if &next.Rows[0] == &previous.Rows[0] {
 		t.Fatal("changed rows reused mutable snapshot storage")
 	}
-	e.items["creator_0"].row.Streamer.RecordingPaused = true
+	e.items["creator-0"].row.Streamer.RecordingPaused = true
 	if _, changed := e.SnapshotIfChanged(next); !changed {
 		t.Fatal("recording-pause change was missed")
 	}
@@ -51,7 +51,7 @@ func TestSnapshotReusesRowsUntilObservableStateChanges(t *testing.T) {
 	}
 
 	previous = e.Snapshot()
-	delete(e.items, "creator_1")
+	delete(e.items, "creator-1")
 	if _, changed := e.SnapshotIfChanged(previous); !changed {
 		t.Fatal("removed streamer was missed")
 	}

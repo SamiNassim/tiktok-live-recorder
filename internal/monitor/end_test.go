@@ -37,7 +37,7 @@ func TestTransportEndIsInformationalAndTypedStorageFailuresNeedAttention(t *test
 			e := &Engine{store: store, log: log, ctx: context.Background()}
 			h := &endedRecording{fakeRecording: &fakeRecording{path: "synthetic.flv"}, result: recording.Result{Path: "synthetic.flv", Bytes: 100, EndedAt: time.Now(), Err: test.err, TransportEnded: test.transportEnded}}
 			it := &item{handle: h}
-			it.row.Streamer.ID = "demo_creator"
+			it.row.Streamer.ID = "demo-creator"
 			e.completed(it)
 			entries := log.Entries()
 			if len(entries) != 1 || entries[0].Level != test.level {

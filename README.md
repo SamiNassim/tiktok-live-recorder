@@ -68,7 +68,7 @@ chmod +x tiktok-live-recorder
    If FFmpeg is missing, accept the guided setup to create MP4 playback copies.
    Click **Save settings** after making changes.
 2. Click **Add streamer** and enter a username, `@username`, or a profile/live URL
-   such as `https://www.tiktok.com/@username/live`.
+   such as `https://www.tiktok.com/@tiktok/live` for TikTok’s official account.
 3. Leave monitoring enabled and keep the app running. The app checks the queue
    and starts recording when it finds a playable live stream.
 

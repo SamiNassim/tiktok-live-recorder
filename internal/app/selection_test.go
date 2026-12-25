@@ -52,7 +52,7 @@ func TestSelectedStreamerRowKeepsEveryElementReadable(t *testing.T) {
 						color ui.Color
 					}{
 						{"Demo Creator", palette(theme == "dark").AccentText},
-						{"@demo", selected.TextMuted},
+						{"@demo-test", selected.TextMuted},
 						{"View logs", selected.Accent},
 						{"●  Needs attention", selected.Warning},
 						{"Normal", selected.TextMuted},

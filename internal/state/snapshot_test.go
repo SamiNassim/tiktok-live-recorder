@@ -27,7 +27,7 @@ func TestDataSnapshotsTrackOnlySuccessfulDataChanges(t *testing.T) {
 		t.Fatal("config or window writes invalidated data")
 	}
 	if err := s.Update(func(d *Data) error {
-		d.Streamers = append(d.Streamers, Streamer{ID: "synthetic"})
+		d.Streamers = append(d.Streamers, Streamer{ID: "test-creator"})
 		return errors.New("rejected")
 	}); err == nil {
 		t.Fatal("failed update succeeded")
@@ -35,15 +35,15 @@ func TestDataSnapshotsTrackOnlySuccessfulDataChanges(t *testing.T) {
 	if s.DataRevision() != revision {
 		t.Fatal("failed update invalidated data")
 	}
-	if err := s.Update(func(d *Data) error { d.Streamers = append(d.Streamers, Streamer{ID: "synthetic"}); return nil }); err != nil {
+	if err := s.Update(func(d *Data) error { d.Streamers = append(d.Streamers, Streamer{ID: "test-creator"}); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	data, next := s.DataSince(revision)
 	if next <= revision || len(data.Streamers) != 1 {
 		t.Fatal("successful update was missed")
 	}
-	data.Streamers[0].ID = "edited"
-	if s.Data().Streamers[0].ID != "synthetic" {
+	data.Streamers[0].ID = "test-edited"
+	if s.Data().Streamers[0].ID != "test-creator" {
 		t.Fatal("snapshot aliases mutable store data")
 	}
 	if n := testing.AllocsPerRun(100, func() { s.DataSince(next) }); n != 0 {

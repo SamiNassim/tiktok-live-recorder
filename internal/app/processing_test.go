@@ -35,7 +35,7 @@ func TestFailedConversionShowsToastOnEveryPage(t *testing.T) {
 			if err := os.WriteFile(raw, []byte(original), 0600); err != nil {
 				t.Fatal(err)
 			}
-			row := state.Recording{ID: "failed", StreamerID: "demo_creator", Name: "Synthetic recording", Path: raw, EndedAt: time.Now(), Error: "Previous conversion failed"}
+			row := state.Recording{ID: "failed", StreamerID: "demo-creator", Name: "Synthetic recording", Path: raw, EndedAt: time.Now(), Error: "Previous conversion failed"}
 			if err := a.store.Update(func(d *state.Data) error { d.Recordings = []state.Recording{row}; return nil }); err != nil {
 				t.Fatal(err)
 			}
@@ -121,8 +121,8 @@ func TestConversionFailureToastLayout(t *testing.T) {
 				a := accountFixture(t)
 				a.cfg.Theme, a.page = theme, "recordings"
 				a.processingFailures = []monitor.ProcessingFailure{{
-					StreamerID: "demo_creator",
-					Path:       "@demo_creator_2026-01-01_12-00-00_01234567.flv",
+					StreamerID: "demo-creator",
+					Path:       "@demo-creator_2026-01-01_12-00-00_01234567.flv",
 					Message:    "Normal conversion and automatic repair failed: The recording contains damaged or incomplete media data; raw FLV kept",
 					Repair:     true,
 				}}

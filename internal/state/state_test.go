@@ -27,7 +27,7 @@ func TestDefaultsAndRoundTrip(t *testing.T) {
 	if err = s.SaveConfig(c); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.Update(func(d *Data) error { d.Streamers = append(d.Streamers, Streamer{ID: "alice"}); return nil }); err != nil {
+	if err = s.Update(func(d *Data) error { d.Streamers = append(d.Streamers, Streamer{ID: "test-creator"}); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	r, err := Open(dir)
@@ -38,8 +38,8 @@ func TestDefaultsAndRoundTrip(t *testing.T) {
 		t.Fatal("snapshot lost")
 	}
 	d := r.Data()
-	d.Streamers[0].ID = "mutated"
-	if r.Data().Streamers[0].ID != "alice" {
+	d.Streamers[0].ID = "test-mutated"
+	if r.Data().Streamers[0].ID != "test-creator" {
 		t.Fatal("snapshot aliases state")
 	}
 }
@@ -135,7 +135,7 @@ func TestConcurrentAtomicUpdates(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {
-			if err := s.Update(func(d *Data) error { d.Streamers = append(d.Streamers, Streamer{ID: "x"}); return nil }); err != nil {
+			if err := s.Update(func(d *Data) error { d.Streamers = append(d.Streamers, Streamer{ID: "test-x"}); return nil }); err != nil {
 				t.Error(err)
 			}
 		})

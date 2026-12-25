@@ -45,7 +45,7 @@ func TestAutomaticRepairKeepsJobCancellationAndOriginalFiles(t *testing.T) {
 				t.Fatal("fixture did not produce a repairable conversion failure", normalErr)
 			}
 			now := time.Now()
-			row := state.Recording{ID: "completed", StreamerID: "demo_creator", Path: raw, ProcessedPath: previous, StartedAt: now.Add(-4 * time.Second), EndedAt: now}
+			row := state.Recording{ID: "completed", StreamerID: "demo-creator", Path: raw, ProcessedPath: previous, StartedAt: now.Add(-4 * time.Second), EndedAt: now}
 			if err := s.Update(func(d *state.Data) error { d.Recordings = []state.Recording{row}; return nil }); err != nil {
 				t.Fatal(err)
 			}

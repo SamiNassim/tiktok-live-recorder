@@ -26,7 +26,7 @@ func TestRawRecordingIsUnmodifiedAndNeedsNoFFmpeg(t *testing.T) {
 	cfg.FFmpegPath = filepath.Join(t.TempDir(), "not-installed")
 	raw := append([]byte{'F', 'L', 'V', 1, 5, 0, 0, 0, 9, 0, 0, 0, 0}, bytes.Repeat([]byte{1, 2, 3, 4}, 10000)...)
 	ctx, cancel := context.WithCancel(context.Background())
-	h, err := start(ctx, cancel, state.Streamer{ID: "demo_creator"}, cfg, io.NopCloser(bytes.NewReader(raw)))
+	h, err := start(ctx, cancel, state.Streamer{ID: "demo-creator"}, cfg, io.NopCloser(bytes.NewReader(raw)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestPauseClosesStalledMediaAndKeepsPartialFile(t *testing.T) {
 	cfg.RecordingPath = t.TempDir()
 	reader, writer := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
-	h, err := start(ctx, cancel, state.Streamer{ID: "demo_creator"}, cfg, reader)
+	h, err := start(ctx, cancel, state.Streamer{ID: "demo-creator"}, cfg, reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestEarlyHTTPClosureKeepsRawBytesAndClassifiesTransportEnd(t *testing.T) {
 		cfg.RecordingPath = t.TempDir()
 		raw := []byte("original video payload")
 		ctx, cancel := context.WithCancel(context.Background())
-		h, err := start(ctx, cancel, state.Streamer{ID: "demo_creator"}, cfg, interruptedBody{bytes.NewReader(raw), cause})
+		h, err := start(ctx, cancel, state.Streamer{ID: "demo-creator"}, cfg, interruptedBody{bytes.NewReader(raw), cause})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -48,7 +48,7 @@ func TestDiagnosticDetailsSurviveRotationAndReloadSeparately(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 50 {
-		l.WriteError("WARN", "demo", "Stream setup timed out; queued to retry", fault.Wrap("waiting for the FLV header", context.DeadlineExceeded))
+		l.WriteError("WARN", "demo-test", "Stream setup timed out; queued to retry", fault.Wrap("waiting for the FLV header", context.DeadlineExceeded))
 	}
 	if err := l.Close(); err != nil {
 		t.Fatal(err)

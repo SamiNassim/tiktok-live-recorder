@@ -30,7 +30,7 @@ func TestConversionDialogDefaultsToAutomaticAndExplainsRepair(t *testing.T) {
 				// Opening and canceling the modal must never call this engine.
 				a.engine = &monitor.Engine{}
 				now := time.Now()
-				r := state.Recording{ID: "completed", Name: "Synthetic recording", Path: "@demo_creator_2026-01-01_12-00-00_01234567.flv", ProcessedPath: "previous.mp4", StartedAt: now.Add(-time.Minute), EndedAt: now}
+				r := state.Recording{ID: "completed", Name: "Synthetic recording", Path: "@demo-creator_2026-01-01_12-00-00_01234567.flv", ProcessedPath: "previous.mp4", StartedAt: now.Add(-time.Minute), EndedAt: now}
 				a.data.Recordings = []state.Recording{r}
 				tt := ui.NewTester(a.view, width, 650)
 				row, ok := tt.Find(r.Name)
@@ -151,7 +151,7 @@ func TestRepairRowsShowModeCancellationAndFailureToast(t *testing.T) {
 	}
 	tt.CloseMenu()
 	a.snapshot.Processing = nil
-	a.processingFailures = []monitor.ProcessingFailure{{StreamerID: "demo_creator", Path: r.Path, Message: "The recording contains damaged or incomplete media data; raw FLV kept", Repair: true}}
+	a.processingFailures = []monitor.ProcessingFailure{{StreamerID: "demo-creator", Path: r.Path, Message: "The recording contains damaged or incomplete media data; raw FLV kept", Repair: true}}
 	tt.Frame()
 	if !tt.HasText("Recording repair failed") || !tt.HasText("previous.mp4") || !tt.HasText("View logs") {
 		t.Fatal("repair failure hid the previous copy or its feedback")
@@ -159,7 +159,7 @@ func TestRepairRowsShowModeCancellationAndFailureToast(t *testing.T) {
 	if err := tt.Click("View logs"); err != nil {
 		t.Fatal(err)
 	}
-	if a.page != "logs" || a.logStreamer != "demo_creator" {
+	if a.page != "logs" || a.logStreamer != "demo-creator" {
 		t.Fatal("repair failure did not open the relevant logs")
 	}
 }

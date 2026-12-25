@@ -31,7 +31,7 @@ func accountFixture(t *testing.T) *application {
 }
 
 func TestSessionBadgeStates(t *testing.T) {
-	viewer := &tiktok.Account{ID: "7000000000000000002", Name: "Demo Viewer", Username: "demo_viewer", Avatar: "https://cdn.example/avatar.png"}
+	viewer := &tiktok.Account{ID: "7000000000000000002", Name: "Demo Viewer", Username: "demo-viewer", Avatar: "https://cdn.example/avatar.png"}
 	for _, test := range []struct {
 		name, saved, draft, checked, accountCookie string
 		account                                    *tiktok.Account
@@ -50,7 +50,7 @@ func TestSessionBadgeStates(t *testing.T) {
 		{name: "bad format", saved: "invalid value", draft: "invalid value", want: "Session invalid"},
 		{name: "verified", saved: testAccountCookie, draft: testAccountCookie, accountCookie: testAccountCookie, account: viewer, want: "Demo Viewer"},
 		{name: "canonical header", saved: "Cookie: tt-target-idc=testdc; sessionid=synthetic", draft: testAccountCookie, accountCookie: testAccountCookie, account: viewer, want: "Demo Viewer"},
-		{name: "no display name", saved: testAccountCookie, draft: testAccountCookie, accountCookie: testAccountCookie, account: &tiktok.Account{Username: "demo_viewer"}, want: "@demo_viewer"},
+		{name: "no display name", saved: testAccountCookie, draft: testAccountCookie, accountCookie: testAccountCookie, account: &tiktok.Account{Username: "demo-viewer"}, want: "@demo-viewer"},
 		{name: "stale identity", saved: testAccountCookie, draft: testAccountCookie, accountCookie: "sessionid=other-synthetic; tt-target-idc=testdc", account: viewer, want: "Checking session…"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

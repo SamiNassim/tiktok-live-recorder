@@ -18,12 +18,12 @@ func streamerLogsFixture(t *testing.T) *application {
 	a := accountFixture(t)
 	a.snapshot.Polling = true
 	a.snapshot.Rows = []monitor.Row{{
-		Streamer: state.Streamer{ID: "demo", Name: "Demo Creator"},
+		Streamer: state.Streamer{ID: "demo-test", Name: "Demo Creator"},
 		Status:   "Needs attention", Error: "Check the recording folder permissions",
 	}}
-	a.log.Write("WARN", "demo", "Could not start recording: check the recording folder permissions.")
-	a.log.Write("WARN", "demo_other", "Another streamer's warning")
-	a.log.Write("INFO", "", "Unrelated event mentioning demo")
+	a.log.Write("WARN", "demo-test", "Could not start recording: check the recording folder permissions.")
+	a.log.Write("WARN", "demo-test-other", "Another streamer's warning")
+	a.log.Write("INFO", "", "Unrelated event mentioning demo-test")
 	a.refresh()
 	return a
 }
@@ -51,7 +51,7 @@ func TestStreamerLogShortcutsShowExactStreamerAndResetOldFilters(t *testing.T) {
 				}
 				tt.Key(0, ui.KeyEnter)
 			case "view logs":
-				if err := tt.Click("View related logs for @demo"); err != nil {
+				if err := tt.Click("View related logs for @demo-test"); err != nil {
 					t.Fatal(err)
 				}
 			case "actions menu", "row menu":
@@ -67,13 +67,13 @@ func TestStreamerLogShortcutsShowExactStreamerAndResetOldFilters(t *testing.T) {
 				}
 			}
 			tt.Frame()
-			if a.page != "logs" || a.logStreamer != "demo" || a.logQuery != "" || a.level != "All levels" {
+			if a.page != "logs" || a.logStreamer != "demo-test" || a.logQuery != "" || a.level != "All levels" {
 				t.Fatal("shortcut did not open unfiltered logs for the selected streamer")
 			}
-			if rows := a.logRows(); len(rows) != 1 || rows[0].Streamer != "demo" {
+			if rows := a.logRows(); len(rows) != 1 || rows[0].Streamer != "demo-test" {
 				t.Fatal("related logs included a different streamer or message substring", rows)
 			}
-			if !tt.HasText("Logs for @demo") || !tt.HasText(a.snapshot.Rows[0].Error) || !tt.HasText("Current issue") {
+			if !tt.HasText("Logs for @demo-test") || !tt.HasText(a.snapshot.Rows[0].Error) || !tt.HasText("Current issue") {
 				t.Fatal("streamer scope or current failure was not visible", tt.Texts())
 			}
 			if err := tt.Click("Show all streamers"); err != nil {
@@ -88,7 +88,7 @@ func TestStreamerLogShortcutsShowExactStreamerAndResetOldFilters(t *testing.T) {
 
 func TestCurrentStreamerIssueRefreshesWithoutNewLogEntry(t *testing.T) {
 	a := streamerLogsFixture(t)
-	a.viewStreamerLogs("demo")
+	a.viewStreamerLogs("demo-test")
 	tt := ui.NewTester(a.view, 1050, 650)
 	// The engine's current snapshot no longer has the stale issue shown by
 	// the UI. No new log message is needed to update the current-issue panel.
@@ -112,10 +112,10 @@ func TestStreamerIssueFitsNativeLayouts(t *testing.T) {
 			tt := ui.NewTester(a.view, size[0], size[1])
 			for _, page := range []string{"streamers", "logs"} {
 				if page == "logs" {
-					a.viewStreamerLogs("demo")
+					a.viewStreamerLogs("demo-test")
 					tt.Frame()
 				}
-				labels := []string{"View related logs for @demo"}
+				labels := []string{"View related logs for @demo-test"}
 				if page == "logs" {
 					labels = []string{a.snapshot.Rows[0].Error, "Retry check", "Search logs", "Show all streamers"}
 				}
@@ -146,7 +146,7 @@ func TestStreamerIssueFitsNativeLayouts(t *testing.T) {
 
 func TestCurrentStreamerIssueSurvivesClearingLogViewAndNavigation(t *testing.T) {
 	a := streamerLogsFixture(t)
-	a.viewStreamerLogs("demo")
+	a.viewStreamerLogs("demo-test")
 	tt := ui.NewTester(a.view, 1050, 650)
 	if err := tt.Click("Clear view"); err != nil {
 		t.Fatal(err)
@@ -163,7 +163,7 @@ func TestCurrentStreamerIssueSurvivesClearingLogViewAndNavigation(t *testing.T) 
 	if !tt.HasText("●  Needs attention") {
 		t.Fatal("viewing the logs dismissed the warning")
 	}
-	if err := tt.Click("View related logs for @demo"); err != nil {
+	if err := tt.Click("View related logs for @demo-test"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText(a.snapshot.Rows[0].Error) {
@@ -174,23 +174,23 @@ func TestCurrentStreamerIssueSurvivesClearingLogViewAndNavigation(t *testing.T) 
 func TestRelatedLogsStartAtNewestEntryAndKeepSearchWithinStreamer(t *testing.T) {
 	a := streamerLogsFixture(t)
 	for range 50 {
-		a.log.Write("INFO", "demo", "Older synthetic event")
+		a.log.Write("INFO", "demo-test", "Older synthetic event")
 	}
 	a.refresh()
 	a.page = "logs"
 	tt := ui.NewTester(a.view, 1050, 650)
 	a.logList.ScrollTo(45, ui.Start)
 	tt.Frame()
-	a.log.Write("ERROR", "demo", "Newest failure")
+	a.log.Write("ERROR", "demo-test", "Newest failure")
 	a.refresh()
-	a.viewStreamerLogs("demo")
+	a.viewStreamerLogs("demo-test")
 	tt.Frame()
 	if !tt.HasText("Newest failure") {
 		t.Fatal("related logs retained an old scroll position")
 	}
 	a.logQuery, a.level = "permissions", "WARN"
 	tt.Frame()
-	if rows := a.logRows(); len(rows) != 1 || rows[0].Streamer != "demo" {
+	if rows := a.logRows(); len(rows) != 1 || rows[0].Streamer != "demo-test" {
 		t.Fatal("search or severity filter did not compose with the streamer filter")
 	}
 }

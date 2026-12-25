@@ -11,7 +11,7 @@ import (
 
 func TestOnlyVisibleLiveClocksKeepRequestingFrames(t *testing.T) {
 	a := accountFixture(t)
-	a.snapshot.Rows = []monitor.Row{{Streamer: state.Streamer{ID: "synthetic"}, Status: "Recording", StartedAt: time.Now().Add(-time.Minute)}}
+	a.snapshot.Rows = []monitor.Row{{Streamer: state.Streamer{ID: "test-creator"}, Status: "Recording", StartedAt: time.Now().Add(-time.Minute)}}
 	frames := 0
 	tt := ui.NewTester(func(c *ui.Context) { frames++; a.view(c) }, 1050, 650)
 	before := frames

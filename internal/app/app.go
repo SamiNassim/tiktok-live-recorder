@@ -572,7 +572,7 @@ func (a *application) choosePath(directory bool, destination *string) {
 func (a *application) seedPreview() {
 	a.snapshot.Polling = true
 	for i := range 6 {
-		s := state.Streamer{ID: fmt.Sprintf("demo_creator_%02d", i+1), Name: fmt.Sprintf("Demo creator %02d", i+1), AddedAt: time.Now().Add(-24 * time.Hour), LastRecordedAt: time.Now().Add(-time.Duration(i) * time.Hour)}
+		s := state.Streamer{ID: fmt.Sprintf("demo-creator-%02d", i+1), Name: fmt.Sprintf("Demo creator %02d", i+1), AddedAt: time.Now().Add(-24 * time.Hour), LastRecordedAt: time.Now().Add(-time.Duration(i) * time.Hour)}
 		r := monitor.Row{Streamer: s, Status: "Offline", LastCheck: time.Now().Add(-time.Minute), LiveCheckedAt: time.Now().Add(-time.Minute)}
 		if i < 2 {
 			r.Status = "Recording"

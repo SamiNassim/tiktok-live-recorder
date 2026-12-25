@@ -16,8 +16,8 @@ func tableFixture() *application {
 	return &application{
 		status: "All statuses", priority: "All priorities", order: "Last recorded", level: "All levels",
 		snapshot: monitor.Snapshot{Rows: []monitor.Row{
-			{Streamer: state.Streamer{ID: "alpha", Name: "Alpha", LastRecordedAt: now}, Status: "Offline"},
-			{Streamer: state.Streamer{ID: "beta", Name: "Beta", LastRecordedAt: now.Add(time.Minute)}, Status: "Recording"},
+			{Streamer: state.Streamer{ID: "test-alpha", Name: "Alpha", LastRecordedAt: now}, Status: "Offline"},
+			{Streamer: state.Streamer{ID: "test-beta", Name: "Beta", LastRecordedAt: now.Add(time.Minute)}, Status: "Recording"},
 		}},
 		logs: []logging.Entry{
 			{Sequence: 1, Time: now, Level: "WARN", Message: "Earlier warning"},
@@ -46,19 +46,19 @@ func TestTableViewsReuseUnchangedRowsAcrossNavigation(t *testing.T) {
 
 func TestTableViewsObserveFiltersEditsAndRemovedRows(t *testing.T) {
 	a := tableFixture()
-	if a.streamerRows()[0].Streamer.ID != "beta" || a.recordingRows()[0].ID != "newer" || a.logRows()[0].Sequence != 2 {
+	if a.streamerRows()[0].Streamer.ID != "test-beta" || a.recordingRows()[0].ID != "newer" || a.logRows()[0].Sequence != 2 {
 		t.Fatal("initial ordering is incorrect")
 	}
 	a.order = "Name"
-	if a.streamerRows()[0].Streamer.ID != "alpha" {
+	if a.streamerRows()[0].Streamer.ID != "test-alpha" {
 		t.Fatal("changing sort order reused a stale view")
 	}
 	a.snapshot.Rows[0].Streamer.Name = "Zulu"
-	if a.streamerRows()[0].Streamer.ID != "beta" {
+	if a.streamerRows()[0].Streamer.ID != "test-beta" {
 		t.Fatal("an in-place rename did not reorder the table")
 	}
 	a.query = "Zulu"
-	if rows := a.streamerRows(); len(rows) != 1 || rows[0].Streamer.ID != "alpha" {
+	if rows := a.streamerRows(); len(rows) != 1 || rows[0].Streamer.ID != "test-alpha" {
 		t.Fatal("search did not use the edited name")
 	}
 	a.snapshot.Rows[0].Streamer.Paused = true

@@ -22,7 +22,7 @@ func TestProcessingFailuresSurviveFastRetriesAndFullRecordingEvents(t *testing.T
 	if err := os.WriteFile(raw, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	row := state.Recording{ID: "done", StreamerID: "demo_creator", Path: raw, EndedAt: time.Now()}
+	row := state.Recording{ID: "done", StreamerID: "demo-creator", Path: raw, EndedAt: time.Now()}
 	if err := s.Update(func(d *state.Data) error { d.Recordings = []state.Recording{row}; return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestRetryProcessingUsesBoundedQueueAndCancelsQueuedJobs(t *testing.T) {
 		if err := os.WriteFile(path, []byte("synthetic original media"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		rows = append(rows, state.Recording{ID: fmt.Sprintf("recording-%d", i), StreamerID: "demo_creator", Path: path, EndedAt: time.Now()})
+		rows = append(rows, state.Recording{ID: fmt.Sprintf("recording-%d", i), StreamerID: "demo-creator", Path: path, EndedAt: time.Now()})
 	}
 	if err := s.Update(func(d *state.Data) error { d.Recordings = rows; return nil }); err != nil {
 		t.Fatal(err)
@@ -153,7 +153,7 @@ func TestRetryProcessingValidatesHistoryAndCanRecoverAfterFailure(t *testing.T) 
 	if err := os.WriteFile(raw, []byte("synthetic original media"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	row := state.Recording{ID: "done", StreamerID: "demo_creator", Path: raw, EndedAt: time.Now()}
+	row := state.Recording{ID: "done", StreamerID: "demo-creator", Path: raw, EndedAt: time.Now()}
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &Engine{store: s, log: log, ctx: ctx, cancel: cancel, processing: make(chan struct{}, 2)}
 	t.Cleanup(e.Close)
@@ -477,7 +477,7 @@ func TestProcessingCleanupHonorsErrorsAndSettingsChanges(t *testing.T) {
 				}
 				return recording.ProcessedCopy{Path: processed, Reencoded: name == "re-encoded"}, nil
 			}
-			e.processCopy("demo_creator", raw, cfg)
+			e.processCopy("demo-creator", raw, cfg)
 			done := make(chan struct{})
 			go func() { e.wg.Wait(); close(done) }()
 			select {

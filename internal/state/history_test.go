@@ -32,7 +32,7 @@ func historyFixture(t *testing.T) (*Store, []Recording) {
 	}
 	if err := s.Update(func(d *Data) error {
 		d.Recordings = recordings
-		d.Streamers = []Streamer{{ID: "demo", LastRecordedAt: now}}
+		d.Streamers = []Streamer{{ID: "demo-test", LastRecordedAt: now}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

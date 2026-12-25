@@ -12,7 +12,7 @@ import (
 func TestLogDetailsCanBeCopiedAndSearchedWithoutClutteringMessage(t *testing.T) {
 	a := accountFixture(t)
 	a.page = "logs"
-	a.log.WriteError("WARN", "demo", "Stream setup failed: Stream setup timed out. Queued to retry.", fault.Wrap("Stream setup timed out", context.DeadlineExceeded))
+	a.log.WriteError("WARN", "demo-test", "Stream setup failed: Stream setup timed out. Queued to retry.", fault.Wrap("Stream setup timed out", context.DeadlineExceeded))
 	a.refresh()
 	tt := ui.NewTester(a.view, 1400, 900)
 	message, ok := tt.Find("Stream setup failed: Stream setup timed out. Queued to retry.")

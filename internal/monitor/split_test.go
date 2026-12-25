@@ -130,7 +130,7 @@ func TestProxyChangeRejectsDiscoveryFromPreviousRoute(t *testing.T) {
 	}
 	e.reconcile()
 	done := make(chan struct{})
-	go func() { e.check("demo_creator"); close(done) }()
+	go func() { e.check("demo-creator"); close(done) }()
 	<-client.entered
 	cfg := store.Config()
 	cfg.Proxy = network.Config{Enabled: true, URL: "socks5://proxy.invalid:1080"}

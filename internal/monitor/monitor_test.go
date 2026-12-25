@@ -61,7 +61,7 @@ func fixture(t *testing.T) (*state.Store, *logging.Log) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.Update(func(d *state.Data) error { d.Streamers = []state.Streamer{{ID: "demo_creator"}}; return nil }); err != nil {
+	if err = s.Update(func(d *state.Data) error { d.Streamers = []state.Streamer{{ID: "demo-creator"}}; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	l, err := logging.Open(s.Directory())
@@ -138,11 +138,11 @@ func TestRecordingPauseKeepsPresenceAndCanResume(t *testing.T) {
 	if e.Snapshot().Recording != 0 {
 		t.Fatal("paused recording started")
 	}
-	if err := e.SetRecordingPaused("demo_creator", false); err != nil {
+	if err := e.SetRecordingPaused("demo-creator", false); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return e.Snapshot().Recording == 1 })
-	if err := e.SetRecordingPaused("demo_creator", true); err != nil {
+	if err := e.SetRecordingPaused("demo-creator", true); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return e.Snapshot().Recording == 0 })
@@ -170,14 +170,14 @@ func TestDisabledMonitoringNeverChecksAndResumeDoesNotNeedReAdd(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return c.calls.Load() > 0 })
-	if err := e.SetMonitoringPaused("demo_creator", true); err != nil {
+	if err := e.SetMonitoringPaused("demo-creator", true); err != nil {
 		t.Fatal(err)
 	}
 	e.reconcile()
 	if e.next() != "" {
 		t.Fatal("paused streamer was queued")
 	}
-	if err := e.SetMonitoringPaused("demo_creator", false); err != nil {
+	if err := e.SetMonitoringPaused("demo-creator", false); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return c.calls.Load() > 1 })
@@ -198,9 +198,9 @@ func TestRemovedOrPausedDuringDiscoveryCannotStart(t *testing.T) {
 			<-c.entered
 			var err error
 			if remove {
-				err = e.Remove("demo_creator")
+				err = e.Remove("demo-creator")
 			} else {
-				err = e.SetMonitoringPaused("demo_creator", true)
+				err = e.SetMonitoringPaused("demo-creator", true)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -264,7 +264,7 @@ func TestProcessingNeverBlocksNextRecordingOrShutdown(t *testing.T) {
 		<-ctx.Done()
 		return recording.ProcessedCopy{}, ctx.Err()
 	}
-	e.items["demo_creator"].handle.Stop()
+	e.items["demo-creator"].handle.Stop()
 	e.mu.Unlock()
 	e.wakeUp()
 	select {

@@ -16,7 +16,7 @@ func TestBackgroundRefreshKeepsHiddenPagesCurrentWithoutRedrawing(t *testing.T) 
 			a := accountFixture(t)
 			a.page = page
 			a.refresh()
-			a.log.Write("WARN", "fixture", "Synthetic warning")
+			a.log.Write("WARN", "test-fixture", "Synthetic warning")
 			if changed := a.refreshVisible(); changed != (page == "logs") {
 				t.Fatal("a log entry repainted an unrelated page or failed to repaint Logs")
 			}
@@ -36,7 +36,7 @@ func TestBackgroundRefreshKeepsHiddenPagesCurrentWithoutRedrawing(t *testing.T) 
 				t.Fatal("hidden recording history was not updated")
 			}
 			if err := a.store.Update(func(data *state.Data) error {
-				data.Streamers = append(data.Streamers, state.Streamer{ID: "fixture"})
+				data.Streamers = append(data.Streamers, state.Streamer{ID: "test-fixture"})
 				return nil
 			}); err != nil {
 				t.Fatal(err)
@@ -51,7 +51,7 @@ func TestBackgroundRefreshKeepsHiddenPagesCurrentWithoutRedrawing(t *testing.T) 
 func TestOverscanClocksDoNotKeepRequestingFrames(t *testing.T) {
 	a := accountFixture(t)
 	for i := range 30 {
-		a.snapshot.Rows = append(a.snapshot.Rows, monitor.Row{Streamer: state.Streamer{ID: fmt.Sprintf("fixture_%02d", i)}, Status: "Offline"})
+		a.snapshot.Rows = append(a.snapshot.Rows, monitor.Row{Streamer: state.Streamer{ID: fmt.Sprintf("fixture-%02d", i)}, Status: "Offline"})
 	}
 	frames := 0
 	tt := ui.NewTester(func(c *ui.Context) { frames++; a.view(c) }, 1050, 650)
@@ -74,7 +74,7 @@ func TestLongRecordingClocksRefreshOnlyWhenDisplayedMinutesChange(t *testing.T) 
 			a := accountFixture(t)
 			a.page = page
 			started := time.Now().Add(-2*time.Hour - 10*time.Second)
-			a.snapshot.Rows = []monitor.Row{{Streamer: state.Streamer{ID: "fixture"}, Status: "Recording", StartedAt: started}}
+			a.snapshot.Rows = []monitor.Row{{Streamer: state.Streamer{ID: "test-fixture"}, Status: "Recording", StartedAt: started}}
 			a.data.Recordings = []state.Recording{{ID: "fixture", StartedAt: started}}
 			frames := 0
 			tt := ui.NewTester(func(c *ui.Context) { frames++; a.view(c) }, 1050, 650)
@@ -94,7 +94,7 @@ func TestLongRecordingClocksRefreshOnlyWhenDisplayedMinutesChange(t *testing.T) 
 func TestLongCheckCountdownSleepsUntilItsDisplayedMinuteChanges(t *testing.T) {
 	a := accountFixture(t)
 	a.snapshot.Polling = true
-	a.snapshot.Rows = []monitor.Row{{Streamer: state.Streamer{ID: "fixture"}, Status: "Offline"}}
+	a.snapshot.Rows = []monitor.Row{{Streamer: state.Streamer{ID: "test-fixture"}, Status: "Offline"}}
 	frames := 0
 	tt := ui.NewTester(func(c *ui.Context) { frames++; a.view(c) }, 1050, 650)
 	a.snapshot.Rows[0].NextCheck = tt.Now().Add(time.Hour + 30*time.Second)
@@ -130,7 +130,7 @@ func TestBackgroundMonitoringStatusStillRefreshesEveryPage(t *testing.T) {
 
 func TestHiddenTablesReleaseObsoleteSnapshotsAndMenus(t *testing.T) {
 	a := accountFixture(t)
-	a.log.Write("INFO", "fixture", "Synthetic event")
+	a.log.Write("INFO", "test-fixture", "Synthetic event")
 	if err := a.store.Update(func(data *state.Data) error {
 		data.Recordings = []state.Recording{{ID: "fixture", Path: "fixture.mkv", StartedAt: time.Now()}}
 		return nil

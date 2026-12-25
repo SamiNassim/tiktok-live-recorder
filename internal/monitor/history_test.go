@@ -49,7 +49,7 @@ func TestProcessingCompletionDoesNotRestoreClearedHistory(t *testing.T) {
 			return recording.ProcessedCopy{}, ctx.Err()
 		}
 	}
-	e.processCopy("demo_creator", raw, cfg)
+	e.processCopy("demo-creator", raw, cfg)
 	e.mu.Unlock()
 	select {
 	case <-started:

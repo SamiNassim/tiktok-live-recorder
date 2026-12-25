@@ -22,7 +22,7 @@ func TestInactiveRoomIsNotAnAccessFailureAndNeedsNoFallback(t *testing.T) {
 	})
 	for _, next := range []int{2, 3, 3, 2, 4} {
 		status = next
-		s, err := c.Check(context.Background(), "demo_creator")
+		s, err := c.Check(context.Background(), testCreator)
 		if err != nil || s.Live != (next == 2) || (next != 2 && len(s.Sources) != 0) {
 			t.Fatal("room transition was misclassified", next, s.Live, err)
 		}
@@ -44,7 +44,7 @@ func TestFallbackRecognizesInactiveAndFinishedRooms(t *testing.T) {
 			}
 			w.Write([]byte(body))
 		})
-		s, err := c.Check(context.Background(), "demo_creator")
+		s, err := c.Check(context.Background(), testCreator)
 		if err != nil || s.Live || len(s.Sources) != 0 {
 			t.Fatal("finished room became an API failure", s.Live, err)
 		}
@@ -74,7 +74,7 @@ func TestRoomFallbackAfterWebForbidden(t *testing.T) {
 				}
 				w.Write([]byte(tt.body))
 			})
-			s, err := c.Check(t.Context(), "demo_creator")
+			s, err := c.Check(t.Context(), testCreator)
 			if !errors.Is(err, tt.wantErr) || s.Live != tt.live || (len(s.Sources) > 0) != tt.live {
 				t.Fatalf("live=%t, sources=%d, err=%v", s.Live, len(s.Sources), err)
 			}
@@ -83,7 +83,7 @@ func TestRoomFallbackAfterWebForbidden(t *testing.T) {
 			if tt.wantErr != nil {
 				wantWebCalls++
 			}
-			_, err = c.Check(t.Context(), "another_demo")
+			_, err = c.Check(t.Context(), testOtherCreator)
 			if !errors.Is(err, tt.wantErr) || webCalls.Load() != wantWebCalls {
 				t.Fatalf("web requests=%d, err=%v", webCalls.Load(), err)
 			}
@@ -93,43 +93,41 @@ func TestRoomFallbackAfterWebForbidden(t *testing.T) {
 
 func TestWebForbiddenSwitchesDiscoveryAcrossStreamers(t *testing.T) {
 	var calls atomic.Int32
+	var webAvailable atomic.Bool
 	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		if strings.Contains(r.URL.Path, "api-live") {
-			switch r.URL.Query().Get("uniqueId") {
-			case "first_demo", "second_demo", "live_demo":
+			if !webAvailable.Load() {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
 			json.NewEncoder(w).Encode(webFixture(t, 4))
 			return
 		}
-		switch r.URL.Query().Get("unique_id") {
-		case "first_demo", "second_demo":
-			w.Write([]byte(`{"status_code":30003}`))
-		case "live_demo":
-			w.Write([]byte(`{"status_code":0,"data":{"status":2,"stream_url":{"flv_pull_url":{"HD1":"https://media.example.invalid/live.flv"}}}}`))
-		default:
+		if webAvailable.Load() {
 			w.WriteHeader(http.StatusServiceUnavailable)
+			return
 		}
+		if r.URL.Query().Get("unique_id") == testOtherCreator {
+			w.Write([]byte(`{"status_code":0,"data":{"status":2,"stream_url":{"flv_pull_url":{"HD1":"https://media.example.invalid/live.flv"}}}}`))
+			return
+		}
+		w.Write([]byte(`{"status_code":30003}`))
 	})
-	for _, tt := range []struct {
-		id    string
-		live  bool
-		calls int32
-	}{
-		{"first_demo", false, 2}, // Web refused, webcast confirmed offline.
-		{"second_demo", false, 1},
-		{"live_demo", true, 1},
-		{"recovery_demo", false, 2}, // Webcast failed, web recovered.
-		{"another_demo", false, 1},
-	} {
-		s, err := c.Check(t.Context(), tt.id)
+	check := func(id string, live bool, requests int32) {
+		t.Helper()
+		s, err := c.Check(t.Context(), id)
 		got := calls.Swap(0)
-		if err != nil || s.Live != tt.live || (len(s.Sources) > 0) != tt.live || got != tt.calls {
-			t.Fatalf("%s: live=%t, sources=%d, requests=%d, err=%v", tt.id, s.Live, len(s.Sources), got, err)
+		if err != nil || s.Live != live || (len(s.Sources) > 0) != live || got != requests {
+			t.Fatalf("%s: live=%t, sources=%d, requests=%d, err=%v", id, s.Live, len(s.Sources), got, err)
 		}
 	}
+	check(testCreator, false, 2)
+	check(testOtherCreator, true, 1)
+	check(testCreator, false, 1)
+	webAvailable.Store(true)
+	check(testCreator, false, 2)
+	check(testOtherCreator, false, 1)
 }
 
 func TestPreferredWebcastPreservesLiveAndAccessFailures(t *testing.T) {
@@ -149,7 +147,7 @@ func TestPreferredWebcastPreservesLiveAndAccessFailures(t *testing.T) {
 			w.Write([]byte(tt.body))
 		})
 		c.webcastFirst = true
-		s, err := c.Check(t.Context(), "demo_creator")
+		s, err := c.Check(t.Context(), testCreator)
 		if !errors.Is(err, tt.wantErr) || s.Live != tt.live || !c.webcastFirst {
 			t.Fatalf("offline fallback overrode webcast result: live=%t, err=%v", s.Live, err)
 		}
@@ -164,7 +162,7 @@ func TestFinishedFallbackDoesNotOverrideKnownLivePresence(t *testing.T) {
 		}
 		w.Write([]byte(`{"status_code":30003}`))
 	})
-	s, err := c.Check(context.Background(), "demo_creator")
+	s, err := c.Check(context.Background(), testCreator)
 	if !s.Live || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("contradictory fallback incorrectly marked a live room offline", s.Live, err)
 	}
@@ -182,7 +180,7 @@ func TestFinishedFallbackDoesNotHidePrimaryAccessFailure(t *testing.T) {
 			}
 			w.Write([]byte(`{"status_code":30003}`))
 		})
-		_, err := c.Check(context.Background(), "demo_creator")
+		_, err := c.Check(context.Background(), testCreator)
 		if !errors.Is(err, ErrAccess) {
 			t.Fatalf("finished fallback hid an explicit access failure (HTTP %d)", status)
 		}
@@ -195,7 +193,7 @@ func TestUnknownRoomStatesRemainErrorsWithNumericDiagnostics(t *testing.T) {
 		`{"statusCode":99999}`,
 	} {
 		c := testClient(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(body)) })
-		_, err := c.Check(context.Background(), "demo_creator")
+		_, err := c.Check(context.Background(), testCreator)
 		if !errors.Is(err, ErrBlocked) || !strings.Contains(err.Error(), "99") || strings.Contains(err.Error(), "access may") {
 			t.Fatal("unknown response lost its diagnostic code or implied a block", err)
 		}

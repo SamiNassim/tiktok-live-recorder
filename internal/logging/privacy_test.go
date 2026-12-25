@@ -14,7 +14,7 @@ func TestSavedAndDisplayedLogNeverRetainsSessionOrSignedMediaURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.WriteError("WARN", "demo_creator", "Read failed for https://media.example/live.flv?token=synthetic-source-secret", errors.New("request failed: sessionid=synthetic-cookie; https://media.example/?signature=synthetic-signature"))
+	l.WriteError("WARN", "demo-creator", "Read failed for https://media.example/live.flv?token=synthetic-source-secret", errors.New("request failed: sessionid=synthetic-cookie; https://media.example/?signature=synthetic-signature"))
 	entry := l.Entries()[0]
 	if err := l.Close(); err != nil {
 		t.Fatal(err)

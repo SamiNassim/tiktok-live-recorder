@@ -68,7 +68,7 @@ func TestSplitPreservesOriginalTagsTimestampsAndTail(t *testing.T) {
 					cfg.SplitBytes = int64(len(prefix) + 35)
 				}
 				ctx, cancel := context.WithCancel(t.Context())
-				h, err := start(ctx, cancel, state.Streamer{ID: "demo_creator"}, cfg, io.NopCloser(bytes.NewReader(raw)))
+				h, err := start(ctx, cancel, state.Streamer{ID: "demo-creator"}, cfg, io.NopCloser(bytes.NewReader(raw)))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -115,15 +115,15 @@ func TestSplitFoldersAreIndependent(t *testing.T) {
 			cfg.FolderPerStreamer = streamerFolder
 			cfg.FolderPerSplitRecording = splitFolder
 			cfg.SplitBytes = state.BytesPerMB
-			path := recordingPath(state.Streamer{ID: "demo_creator", Name: "Demo Creator"}, cfg, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), "synthetic")
+			path := recordingPath(state.Streamer{ID: "demo-creator", Name: "Demo Creator"}, cfg, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), "synthetic")
 			dir := cfg.RecordingPath
 			if streamerFolder {
-				dir = filepath.Join(dir, "@demo_creator_Demo Creator")
+				dir = filepath.Join(dir, "@demo-creator_Demo Creator")
 			}
 			if splitFolder {
-				dir = filepath.Join(dir, "@demo_creator_2026-01-02_03-04-05_synthetic")
+				dir = filepath.Join(dir, "@demo-creator_2026-01-02_03-04-05_synthetic")
 			}
-			if filepath.Dir(path) != dir || filepath.Base(path) != "@demo_creator_2026-01-02_03-04-05_synthetic_part001.flv" {
+			if filepath.Dir(path) != dir || filepath.Base(path) != "@demo-creator_2026-01-02_03-04-05_synthetic_part001.flv" {
 				t.Fatal("wrong split folder", path)
 			}
 		}
@@ -137,7 +137,7 @@ func TestSplitPausePreservesPartialPacketAndPublishesBeforeEOF(t *testing.T) {
 	cfg.SplitMinutes = 1
 	reader, writer := io.Pipe()
 	ctx, cancel := context.WithCancel(t.Context())
-	h, err := start(ctx, cancel, state.Streamer{ID: "demo_creator"}, cfg, reader)
+	h, err := start(ctx, cancel, state.Streamer{ID: "demo-creator"}, cfg, reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestSplitCreationFailureKeepsAlreadyReadPacket(t *testing.T) {
 	reader, writer := io.Pipe()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	h, err := start(ctx, cancel, state.Streamer{ID: "demo_creator"}, cfg, reader)
+	h, err := start(ctx, cancel, state.Streamer{ID: "demo-creator"}, cfg, reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestSplitClipsDecodeAndProcessIndependently(t *testing.T) {
 	cfg.RecordingPath = t.TempDir()
 	cfg.SplitBytes = 1000
 	recordCtx, recordCancel := context.WithCancel(ctx)
-	h, err := start(recordCtx, recordCancel, state.Streamer{ID: "demo_creator"}, cfg, io.NopCloser(bytes.NewReader(raw)))
+	h, err := start(recordCtx, recordCancel, state.Streamer{ID: "demo-creator"}, cfg, io.NopCloser(bytes.NewReader(raw)))
 	if err != nil {
 		t.Fatal(err)
 	}
