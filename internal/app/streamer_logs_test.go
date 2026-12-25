@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"tiktok-live-recorder/internal/monitor"
 	"tiktok-live-recorder/internal/state"
+	"tiktok-live-recorder/internal/tiktok"
 )
 
 func streamerLogsFixture(t *testing.T) *application {
@@ -26,6 +27,26 @@ func streamerLogsFixture(t *testing.T) *application {
 	a.log.Write("INFO", "", "Unrelated event mentioning demo-test")
 	a.refresh()
 	return a
+}
+
+func TestNotFoundStatusFiltersAndExplainsMissingAccount(t *testing.T) {
+	a := streamerLogsFixture(t)
+	a.snapshot.Rows = append(a.snapshot.Rows, monitor.Row{
+		Streamer: state.Streamer{ID: "missing-demo"},
+		Status:   "Not found", Error: tiktok.ErrNotFound.Error(),
+	})
+	a.status = "Not found"
+	tt := ui.NewTester(a.view, 1050, 650)
+	if !tt.HasText("●  Not found") || tt.HasText("●  Needs attention") {
+		t.Fatal("missing account did not have a separate status filter")
+	}
+	if err := tt.Click("View related logs for @missing-demo"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(tiktok.ErrNotFound.Error()) || !tt.HasText("Retry check") {
+		t.Fatal("missing account lost the explanation or retry action")
+	}
 }
 
 func TestStreamerLogShortcutsShowExactStreamerAndResetOldFilters(t *testing.T) {

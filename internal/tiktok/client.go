@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	ErrNotFound       = errors.New("TikTok account was not found or has never hosted a live")
+	ErrNotFound       = errors.New("TikTok account or live room not found. Check the username. The account may have changed names or never gone live")
 	ErrAccess         = errors.New("TikTok requires a valid account or permission to watch this live")
 	ErrUnavailable    = errors.New("streamer is live, but TikTok withheld playback URLs; check the saved session, account permissions, or regional restrictions")
 	ErrBlocked        = errors.New("TikTok returned an unexpected response; this check could not be completed")
@@ -42,14 +42,15 @@ type Account struct{ ID, Name, Username, Avatar string }
 // Client owns one paced API session. Media requests use a separate transport
 // and never send account cookies to a CDN.
 type Client struct {
-	http          *http.Client
-	base, webcast string
-	mu            sync.Mutex
-	cookie        string
-	delay         time.Duration
-	next          time.Time
-	blockedUntil  time.Time
-	webcastFirst  bool
+	http              *http.Client
+	base, webcast     string
+	mu                sync.Mutex
+	cookie            string
+	delay             time.Duration
+	next              time.Time
+	blockedUntil      time.Time
+	webcastFirst      bool
+	webcastForMissing map[string]bool
 }
 
 func NewClient() *Client {
@@ -73,6 +74,7 @@ func (c *Client) ConfigureProxy(cfg network.Config) error {
 	client.Transport = network.Protect(transport, cfg)
 	c.http = &client
 	c.webcastFirst = false
+	clear(c.webcastForMissing)
 	c.mu.Unlock()
 	old.CloseIdleConnections()
 	return nil
@@ -93,8 +95,16 @@ func (c *Client) Configure(cookie string, delay time.Duration) {
 	defer c.mu.Unlock()
 	if cookie != c.cookie {
 		c.webcastFirst = false
+		clear(c.webcastForMissing)
 	}
 	c.cookie, c.delay = cookie, delay
+}
+
+// Forget removes the discovery preference for a removed streamer.
+func (c *Client) Forget(id string) {
+	c.mu.Lock()
+	delete(c.webcastForMissing, id)
+	c.mu.Unlock()
 }
 
 func (c *Client) get(ctx context.Context, address string, target any) error {
@@ -196,18 +206,26 @@ func (c *Client) Check(ctx context.Context, username string) (Stream, error) {
 		return Stream{}, err
 	}
 	c.mu.Lock()
-	webcastFirst, client, cookie := c.webcastFirst, c.http, c.cookie
+	missing := c.webcastForMissing[id]
+	webcastFirst, client, cookie := c.webcastFirst || missing, c.http, c.cookie
 	c.mu.Unlock()
 	first, fallback := c.checkWeb, c.checkWebcast
 	if webcastFirst {
 		first, fallback = fallback, first
 	}
 	primary, err := first(ctx, id)
+	if missing && err == nil {
+		c.mu.Lock()
+		if c.http == client && c.cookie == cookie {
+			delete(c.webcastForMissing, id)
+		}
+		c.mu.Unlock()
+	}
 	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrRateLimited) || ctx.Err() != nil {
 		return primary, err
 	}
 	secondary, secondErr := fallback(ctx, id)
-	if secondErr == nil {
+	if secondErr == nil || errors.Is(secondErr, ErrNotFound) {
 		// A route-wide 403 can coexist with a valid offline result. A known
 		// live room or explicit account denial takes precedence over it.
 		forbidden := errors.Is(err, errHTTPForbidden)
@@ -215,16 +233,23 @@ func (c *Client) Check(ctx context.Context, username string) (Stream, error) {
 		if !secondary.Live && (primary.Live || denied) {
 			return primary, err
 		}
-		// Skip a blocked web route across the queue until it succeeds as a
-		// fallback. Discard observations from a replaced session or transport.
-		if forbidden || webcastFirst {
-			c.mu.Lock()
-			if c.http == client && c.cookie == cookie {
-				c.webcastFirst = !webcastFirst
-			}
-			c.mu.Unlock()
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.http != client || c.cookie != cookie {
+			return secondary, secondErr
 		}
-		return secondary, nil
+		// A missing room after a web 403 is useful only for this username.
+		// Only a confirmed live or offline result can switch the whole queue.
+		if secondErr != nil && forbidden && !webcastFirst {
+			if c.webcastForMissing == nil {
+				c.webcastForMissing = make(map[string]bool)
+			}
+			c.webcastForMissing[id] = true
+		} else if secondErr == nil && (forbidden || webcastFirst) {
+			delete(c.webcastForMissing, id)
+			c.webcastFirst = !webcastFirst
+		}
+		return secondary, secondErr
 	}
 	if secondary.Live {
 		primary = secondary

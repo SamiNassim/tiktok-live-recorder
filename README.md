@@ -259,6 +259,11 @@ the app checks webcast first for everyone in the queue. It switches back when
 the web endpoint succeeds as a fallback. Both endpoints share the same request
 delay and rate-limit backoff.
 
+If web returns HTTP 403 and webcast reports **Not found**, the app tries
+webcast first for that username alone. A **Not found** result from the first
+endpoint ends the check after one request. Once the account is found live or
+offline, the streamer returns to the queue's usual endpoint order.
+
 After a media connection ends, the app briefly checks for a resumed stream about
 every 5 seconds, for up to 2 minutes. The row shows **Reconnecting** during this
 window. If the stream returns, recording starts in a new raw FLV; otherwise,
@@ -334,6 +339,12 @@ overwritten. To use another directory, pass `-config-dir /path/to/config`.
 
 ## Troubleshooting
 
+- **Not found** means TikTok could not find the account or its live room.
+  Check the spelling and whether the creator changed their username. An account
+  that has never gone live can also produce this result. After three consecutive
+  **Not found** results, automatic checks for that streamer run every 15 minutes
+  or at the configured interval if it is longer. Any other result resets the
+  count. Use **Retry check** to check sooner through the shared queue.
 - **Live on TikTok, but no recording:** check the row status and **Logs**. For
   login-restricted streams, validate a fresh sessionid and save it. Your account
   must be able to watch the live; a valid session cannot bypass access rules.

@@ -61,6 +61,8 @@ func TestRoomFallbackAfterWebForbidden(t *testing.T) {
 		{"inactive", `{"status_code":0,"data":{"status":3}}`, false, nil},
 		{"ended", `{"status_code":0,"data":{"status":4}}`, false, nil},
 		{"live", `{"status_code":0,"data":{"status":2,"stream_url":{"flv_pull_url":{"HD1":"https://media.example.invalid/live.flv"}}}}`, true, nil},
+		{"empty room", `{"status_code":0,"data":{ }}`, false, ErrNotFound},
+		{"missing account", `{"status_code":10202}`, false, ErrNotFound},
 		{"denied", `{"status_code":4003110}`, false, ErrAccess},
 		{"inconclusive", `{}`, false, ErrBlocked},
 	} {
@@ -75,7 +77,7 @@ func TestRoomFallbackAfterWebForbidden(t *testing.T) {
 				w.Write([]byte(tt.body))
 			})
 			s, err := c.Check(t.Context(), testCreator)
-			if !errors.Is(err, tt.wantErr) || s.Live != tt.live || (len(s.Sources) > 0) != tt.live {
+			if !errors.Is(err, tt.wantErr) || (tt.wantErr == ErrNotFound && errors.Is(err, ErrAccess)) || s.Live != tt.live || (len(s.Sources) > 0) != tt.live {
 				t.Fatalf("live=%t, sources=%d, err=%v", s.Live, len(s.Sources), err)
 			}
 			// Only a conclusive fallback should suppress the next web request.
@@ -88,6 +90,117 @@ func TestRoomFallbackAfterWebForbidden(t *testing.T) {
 				t.Fatalf("web requests=%d, err=%v", webCalls.Load(), err)
 			}
 		})
+	}
+}
+
+func TestWebcastMissingRoomRequiresAnExplicitEmptyObject(t *testing.T) {
+	for _, tt := range []struct {
+		body string
+		want error
+	}{
+		{`{"status_code":0,"data":{}}`, ErrNotFound},
+		{`{"status_code":0}`, ErrBlocked},
+		{`{"status_code":0,"data":null}`, ErrBlocked},
+		{`{"status_code":0,"data":{"unexpected":true}}`, ErrBlocked},
+		{`{"status_code":0,"data":{"prompts":"login"}}`, ErrAccess},
+		{`{"status_code":4003110,"data":{}}`, ErrAccess},
+	} {
+		c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if strings.Contains(r.URL.Path, "api-live") {
+				if tt.want == ErrNotFound {
+					t.Error("missing room triggered an extra request")
+				}
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			w.Write([]byte(tt.body))
+		})
+		c.webcastFirst = true
+		_, err := c.Check(t.Context(), testOtherCreator)
+		if !errors.Is(err, tt.want) || (tt.want == ErrNotFound && errors.Is(err, ErrAccess)) {
+			t.Fatalf("want %v, got %v", tt.want, err)
+		}
+	}
+}
+
+func TestMissingRoomPrefersWebcastOnlyForThatUsernameUntilRecovery(t *testing.T) {
+	var web, webcast atomic.Int32
+	var recovered atomic.Bool
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "api-live") {
+			web.Add(1)
+			if r.URL.Query().Get("uniqueId") == testCreator && !recovered.Load() {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			json.NewEncoder(w).Encode(webFixture(t, 4))
+			return
+		}
+		webcast.Add(1)
+		if recovered.Load() {
+			w.Write([]byte(`{"status_code":30003}`))
+			return
+		}
+		w.Write([]byte(`{"status_code":0,"data":{}}`))
+	})
+	check := func(id string, wantErr error, wantWeb, wantWebcast int32) {
+		t.Helper()
+		_, err := c.Check(t.Context(), id)
+		wc, cc := web.Swap(0), webcast.Swap(0)
+		if !errors.Is(err, wantErr) || wc != wantWeb || cc != wantWebcast {
+			t.Fatalf("web=%d webcast=%d err=%v", wc, cc, err)
+		}
+	}
+	check(testCreator, ErrNotFound, 1, 1)
+	check(testOtherCreator, nil, 1, 0)
+	check("@"+strings.ToUpper(testCreator), ErrNotFound, 0, 1)
+	check(testCreator, ErrNotFound, 0, 1)
+	recovered.Store(true)
+	check(testCreator, nil, 0, 1)
+	check(testCreator, nil, 1, 0)
+	recovered.Store(false)
+	check(testCreator, ErrNotFound, 1, 1)
+	c.Forget(testCreator)
+	check(testCreator, ErrNotFound, 1, 1)
+	c.Configure("sessionid=synthetic", 0)
+	check(testCreator, ErrNotFound, 1, 1)
+}
+
+func TestDirectWebNotFoundNeedsOnlyOneRequest(t *testing.T) {
+	var calls atomic.Int32
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if !strings.Contains(r.URL.Path, "api-live") {
+			t.Error("direct web result switched to webcast")
+		}
+		w.Write([]byte(`{"statusCode":10202}`))
+	})
+	for range 3 {
+		if _, err := c.Check(t.Context(), testCreator); !errors.Is(err, ErrNotFound) || calls.Swap(0) != 1 {
+			t.Fatal("direct web result should end discovery", err)
+		}
+	}
+}
+
+func TestMissingFallbackPreservesKnownLiveAndExplicitDenial(t *testing.T) {
+	for _, tt := range []struct {
+		body string
+		want error
+	}{
+		{`{"statusCode":0,"data":{"liveRoom":{"status":2}}}`, ErrUnavailable},
+		{`{"statusCode":4003110}`, ErrAccess},
+	} {
+		c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if strings.Contains(r.URL.Path, "api-live") {
+				w.Write([]byte(tt.body))
+				return
+			}
+			w.Write([]byte(`{"status_code":0,"data":{}}`))
+		})
+		s, err := c.Check(t.Context(), testCreator)
+		if !errors.Is(err, tt.want) || errors.Is(err, ErrNotFound) || s.Live != (tt.want == ErrUnavailable) {
+			t.Fatalf("empty fallback overrode web result: live=%t, err=%v", s.Live, err)
+		}
 	}
 }
 

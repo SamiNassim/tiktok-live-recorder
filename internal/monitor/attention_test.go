@@ -3,6 +3,7 @@ package monitor
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,85 @@ import (
 	"tiktok-live-recorder/internal/state"
 	"tiktok-live-recorder/internal/tiktok"
 )
+
+func TestMissingRoomHasItsOwnStatusAndRecovers(t *testing.T) {
+	e, it, client := recoveryFixture(t)
+	e.completed(it)
+	id := it.row.Streamer.ID
+	client.err = tiktok.ErrNotFound
+	e.check(id)
+	if it.row.Status != "Not found" || it.row.Live || it.row.Error != tiktok.ErrNotFound.Error() || it.row.NextCheck.IsZero() {
+		t.Fatal("missing account did not get a distinct warning or retry", it.row)
+	}
+	entries := e.log.Entries()
+	if msg := entries[len(entries)-1].Message; !strings.Contains(msg, it.row.Error) || strings.Contains(msg, "permission") {
+		t.Fatal("missing room was not explained in the log", msg)
+	}
+	e.check(id)
+	if len(entries) != len(e.log.Entries()) {
+		t.Fatal("repeated missing room generated duplicate warnings")
+	}
+	client.err = nil
+	e.check(id)
+	if it.row.Status != "Offline" || it.row.Error != "" {
+		t.Fatal("successful discovery did not clear the warning", it.row)
+	}
+}
+
+func TestNotFoundSlowsOnlyAfterThreeConsecutiveResults(t *testing.T) {
+	e, it, client := recoveryFixture(t)
+	e.completed(it)
+	id := it.row.Streamer.ID
+	normal := interval(e.store.Config(), false)
+	check := func(err error, want time.Duration) {
+		t.Helper()
+		client.err = err
+		e.check(id)
+		if got := it.row.NextCheck.Sub(it.row.LastCheck); got != want {
+			t.Fatalf("after %v: next check in %v, want %v", err, got, want)
+		}
+	}
+	check(tiktok.ErrNotFound, normal)
+	check(tiktok.ErrNotFound, normal)
+	check(tiktok.ErrAccess, normal)
+	check(tiktok.ErrNotFound, normal)
+	check(tiktok.ErrNotFound, normal)
+	entries := len(e.log.Entries())
+	check(tiktok.ErrNotFound, 15*time.Minute)
+	check(tiktok.ErrNotFound, 15*time.Minute)
+	if logs := e.log.Entries(); len(logs) != entries+1 || !strings.Contains(logs[entries].Message, "15m0s") {
+		t.Fatal("expected one log entry explaining the longer interval")
+	}
+	if e.next() != "" {
+		t.Fatal("missing account was immediately eligible for another poll")
+	}
+	if err := e.RetryCheck(id); err != nil || e.next() != id {
+		t.Fatal("manual retry should still use the normal queue", err)
+	}
+	check(nil, normal)
+	check(tiktok.ErrNotFound, normal)
+}
+
+func TestNotFoundNeverShortensLongerPollingInterval(t *testing.T) {
+	e, it, client := recoveryFixture(t)
+	e.completed(it)
+	cfg := e.store.Config()
+	cfg.ColdSeconds = 1800
+	if err := e.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	id := it.row.Streamer.ID
+	if err := e.Edit(id, func(s *state.Streamer) { s.LowPriority = true }); err != nil {
+		t.Fatal(err)
+	}
+	client.err = tiktok.ErrNotFound
+	for range 4 {
+		e.check(id)
+		if got := it.row.NextCheck.Sub(it.row.LastCheck); got != 30*time.Minute {
+			t.Fatal("accelerated low-priority polling", got)
+		}
+	}
+}
 
 func TestAttentionSurvivesRetriesAndPreferenceChangesUntilCheckSucceeds(t *testing.T) {
 	e, it, client := recoveryFixture(t)

@@ -50,15 +50,17 @@ type activeRecording interface {
 type startRecording func(context.Context, state.Streamer, tiktok.Stream, state.Config) (activeRecording, error)
 
 const (
-	recoveryInterval = 5 * time.Second
-	recoveryWindow   = 2 * time.Minute
+	recoveryInterval  = 5 * time.Second
+	recoveryWindow    = 2 * time.Minute
+	notFoundThreshold = 3
+	notFoundInterval  = 15 * time.Minute
 )
 
 type item struct {
 	row            Row
 	handle         activeRecording
 	recordCancel   context.CancelFunc
-	failures       int
+	notFoundCount  int
 	config         state.Config
 	recoveryUntil  time.Time
 	retryAfter     time.Time
@@ -141,18 +143,20 @@ func (e *Engine) SaveConfig(c state.Config) error {
 		}
 	}
 	e.mu.Lock()
-	oldProxy := e.store.Config().Proxy
+	old := e.store.Config()
 	if err = e.store.SaveConfig(c); err != nil {
 		e.mu.Unlock()
 		return err
 	}
 	e.configure(c)
 	for _, it := range e.items {
-		if oldProxy != c.Proxy {
+		if old.Proxy != c.Proxy {
 			stop(it)
 		}
+		if old.Proxy != c.Proxy || old.Cookie != c.Cookie {
+			it.notFoundCount = 0
+		}
 		it.queueCheck()
-		it.failures = 0
 		if !c.PollingEnabled {
 			it.recoveryUntil = time.Time{}
 			if it.row.Status == "Reconnecting" {
@@ -202,7 +206,6 @@ func (e *Engine) Edit(id string, change func(*state.Streamer)) error {
 			it.row.Streamer = after
 			if before.Paused != after.Paused || before.RecordingPaused != after.RecordingPaused || before.LowPriority != after.LowPriority {
 				it.queueCheck()
-				it.failures = 0
 				if after.Paused || after.RecordingPaused {
 					it.recoveryUntil = time.Time{}
 					stop(it)
@@ -212,6 +215,9 @@ func (e *Engine) Edit(id string, change func(*state.Streamer)) error {
 						it.row.Status = "Waiting"
 					} else if it.row.Status == "Monitoring paused" {
 						it.row.Status = "Needs attention"
+						if it.notFoundCount > 0 {
+							it.row.Status = "Not found"
+						}
 					}
 					if after.Paused {
 						it.row.Status = "Monitoring paused"
@@ -453,6 +459,9 @@ func (e *Engine) reconcile() {
 					continue
 				}
 			}
+			if client, ok := e.client.(interface{ Forget(string) }); ok {
+				client.Forget(id)
+			}
 			delete(e.items, id)
 		}
 	}
@@ -484,7 +493,7 @@ func (e *Engine) check(id string) {
 		e.mu.Unlock()
 		return
 	}
-	checkedProxy := e.store.Config().Proxy
+	checked := e.store.Config()
 	previousStatus := it.row.Status
 	it.row.Status = "Checking"
 	e.mu.Unlock()
@@ -497,14 +506,24 @@ func (e *Engine) check(id string) {
 	cfg := e.store.Config()
 	data := e.store.Data()
 	at := slices.IndexFunc(data.Streamers, func(s state.Streamer) bool { return s.ID == id })
-	if at < 0 || data.Streamers[at].Paused || !cfg.PollingEnabled || cfg.Proxy != checkedProxy {
+	if at < 0 || data.Streamers[at].Paused || !cfg.PollingEnabled || cfg.Proxy != checked.Proxy || cfg.Cookie != checked.Cookie {
 		it.row.Status = "Waiting"
 		return
 	}
 	it.row.Streamer = data.Streamers[at]
 	now := time.Now()
 	it.row.LastCheck = now
-	it.row.NextCheck = now.Add(interval(cfg, it.row.Streamer.LowPriority))
+	normal := interval(cfg, it.row.Streamer.LowPriority)
+	delay := normal
+	if !source.Live && errors.Is(err, tiktok.ErrNotFound) {
+		it.notFoundCount++
+		if it.notFoundCount >= notFoundThreshold {
+			delay = max(delay, notFoundInterval)
+		}
+	} else {
+		it.notFoundCount = 0
+	}
+	it.row.NextCheck = now.Add(delay)
 	if source.Name != "" || source.Avatar != "" {
 		e.persist(func(d *state.Data) {
 			for i := range d.Streamers {
@@ -527,26 +546,32 @@ func (e *Engine) check(id string) {
 	}
 	if err != nil {
 		it.recoveryUntil = time.Time{}
-		it.failures++
 		previousError := it.row.Error
 		it.row.Error = fault.Reason(err)
+		message := "Could not complete the TikTok stream check: " + it.row.Error
 		it.row.Status = "Needs attention"
 		if source.Live {
 			it.row.Status = "Live · access needed"
+		} else if it.notFoundCount > 0 {
+			it.row.Status = "Not found"
+			message = it.row.Error
+			it.row.Live = false
+			it.row.LiveCheckedAt = time.Time{}
 		}
 		if errors.Is(err, tiktok.ErrRateLimited) {
-			it.row.NextCheck = time.Now().Add(max(5*time.Minute, interval(cfg, it.row.Streamer.LowPriority)))
+			it.row.NextCheck = now.Add(max(5*time.Minute, normal))
 			it.retryAfter = it.row.NextCheck
 		}
 		if previousError != it.row.Error {
-			e.log.WriteError("WARN", id, "Could not complete the TikTok stream check: "+it.row.Error+". "+nextCheckMessage(cfg, it), err)
+			e.log.WriteError("WARN", id, message+". "+nextCheckMessage(cfg, it), err)
+		} else if it.notFoundCount == notFoundThreshold && delay > normal {
+			e.log.Write("INFO", id, fmt.Sprintf("No account or live room found after %d consecutive checks. %s", notFoundThreshold, nextCheckMessage(cfg, it)))
 		}
 		return
 	}
 	// Discovery cannot prove that a disk or folder problem has been fixed.
 	// Keep those failures until a recording can actually start successfully.
 	it.row.Error = it.recordingIssue
-	it.failures = 0
 	it.retryAfter = time.Time{}
 	if !source.Live {
 		if now.Before(it.recoveryUntil) && !it.row.Streamer.RecordingPaused {

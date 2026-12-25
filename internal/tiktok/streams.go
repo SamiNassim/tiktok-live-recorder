@@ -71,8 +71,21 @@ func (r webResponse) stream() (Stream, error) {
 }
 
 type roomResponse struct {
-	Status *int `json:"status_code"`
-	Data   struct {
+	Status *int            `json:"status_code"`
+	Data   json.RawMessage `json:"data"`
+}
+
+func (r roomResponse) stream() (Stream, error) {
+	if r.Status == nil {
+		return Stream{}, ErrBlocked
+	}
+	if *r.Status == roomFinishedCode {
+		return Stream{}, nil
+	}
+	if *r.Status != 0 {
+		return Stream{}, statusError(*r.Status)
+	}
+	var data struct {
 		Status *int   `json:"status"`
 		ID     string `json:"id_str"`
 		Owner  struct {
@@ -87,48 +100,45 @@ type roomResponse struct {
 			FLV  map[string]string `json:"flv_pull_url"`
 			Pull string            `json:"rtmp_pull_url"`
 		} `json:"stream_url"`
-	} `json:"data"`
-}
-
-func (r roomResponse) stream() (Stream, error) {
-	if r.Status == nil {
+	}
+	if json.Unmarshal(r.Data, &data) != nil {
 		return Stream{}, ErrBlocked
 	}
-	if *r.Status == roomFinishedCode {
-		return Stream{}, nil
+	s := Stream{RoomID: data.ID, Name: data.Owner.Name}
+	if len(data.Owner.Avatar.URLs) > 0 {
+		s.Avatar = data.Owner.Avatar.URLs[0]
 	}
-	if *r.Status != 0 {
-		return Stream{}, statusError(*r.Status)
-	}
-	s := Stream{RoomID: r.Data.ID, Name: r.Data.Owner.Name}
-	if len(r.Data.Owner.Avatar.URLs) > 0 {
-		s.Avatar = r.Data.Owner.Avatar.URLs[0]
-	}
-	if r.Data.Status == nil {
-		if len(r.Data.Prompts) > 0 {
+	if data.Status == nil {
+		if len(data.Prompts) > 0 {
 			return s, ErrAccess
+		}
+		// Webcast returns an empty object when it cannot find a room.
+		// Missing, null, and unrecognized payloads remain inconclusive.
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(r.Data, &fields) == nil && fields != nil && len(fields) == 0 {
+			return s, ErrNotFound
 		}
 		return s, ErrBlocked
 	}
-	if *r.Data.Status == roomStatusInactive || *r.Data.Status == roomStatusEnded {
+	if *data.Status == roomStatusInactive || *data.Status == roomStatusEnded {
 		return s, nil
 	}
-	if *r.Data.Status != roomStatusLive {
-		return s, fmt.Errorf("%w (room status %d)", ErrBlocked, *r.Data.Status)
+	if *data.Status != roomStatusLive {
+		return s, fmt.Errorf("%w (room status %d)", ErrBlocked, *data.Status)
 	}
 	s.Live = true
-	s.Sources = parseSDK(r.Data.URL.SDK.Pull.Data)
-	for quality, address := range r.Data.URL.FLV {
+	s.Sources = parseSDK(data.URL.SDK.Pull.Data)
+	for quality, address := range data.URL.FLV {
 		if validMediaURL(address) {
 			s.Sources = append(s.Sources, Source{URL: address, Quality: strings.ToLower(quality)})
 		}
 	}
-	if validMediaURL(r.Data.URL.Pull) {
-		s.Sources = append(s.Sources, Source{URL: r.Data.URL.Pull, Quality: "origin"})
+	if validMediaURL(data.URL.Pull) {
+		s.Sources = append(s.Sources, Source{URL: data.URL.Pull, Quality: "origin"})
 	}
 	s.Sources = ordered(s.Sources)
 	if len(s.Sources) == 0 {
-		if len(r.Data.Prompts) > 0 {
+		if len(data.Prompts) > 0 {
 			return s, ErrAccess
 		}
 		return s, ErrUnavailable
