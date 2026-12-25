@@ -250,9 +250,14 @@ live-start listener in this version, and the app does not automatically follow
 accounts or change their notification settings.
 
 The defaults are a 75-second normal interval, a 5-minute low-priority interval,
-and at least 2 seconds between API requests. Requests can take longer; these
-intervals are not guaranteed detection times. One endpoint is normally enough;
-an alternative endpoint is tried if playback discovery fails.
+and at least 2 seconds between API requests. Actual detection times depend on
+the queue and how quickly TikTok responds.
+
+Most checks use one request. If TikTok's web endpoint returns HTTP 403 and the
+webcast endpoint confirms the streamer is offline or provides a playable stream,
+the app checks webcast first for everyone in the queue. It switches back when
+the web endpoint succeeds as a fallback. Both endpoints share the same request
+delay and rate-limit backoff.
 
 After a media connection ends, the app briefly checks for a resumed stream about
 every 5 seconds, for up to 2 minutes. The row shows **Reconnecting** during this

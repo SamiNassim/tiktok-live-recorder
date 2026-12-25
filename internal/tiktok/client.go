@@ -22,6 +22,8 @@ var (
 	ErrBlocked        = errors.New("TikTok returned an unexpected response; this check could not be completed")
 	ErrRateLimited    = errors.New("TikTok is limiting requests from this connection")
 	ErrSessionExpired = errors.New("TikTok session is expired or could not be verified; sign in again and copy a fresh sessionid value")
+
+	errHTTPForbidden = fmt.Errorf("%w (HTTP 403)", ErrAccess)
 )
 
 type Source struct {
@@ -47,6 +49,7 @@ type Client struct {
 	delay         time.Duration
 	next          time.Time
 	blockedUntil  time.Time
+	webcastFirst  bool
 }
 
 func NewClient() *Client {
@@ -69,6 +72,7 @@ func (c *Client) ConfigureProxy(cfg network.Config) error {
 	client := *old
 	client.Transport = network.Protect(transport, cfg)
 	c.http = &client
+	c.webcastFirst = false
 	c.mu.Unlock()
 	old.CloseIdleConnections()
 	return nil
@@ -87,6 +91,9 @@ func (c *Client) Configure(cookie string, delay time.Duration) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if cookie != c.cookie {
+		c.webcastFirst = false
+	}
 	c.cookie, c.delay = cookie, delay
 }
 
@@ -128,8 +135,10 @@ func (c *Client) get(ctx context.Context, address string, target any) error {
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
-	case http.StatusUnauthorized, http.StatusForbidden:
-		return fault.Wrap(ErrAccess.Error(), fmt.Errorf("%w (HTTP %d)", ErrAccess, resp.StatusCode))
+	case http.StatusUnauthorized:
+		return fault.Wrap(ErrAccess.Error(), fmt.Errorf("%w (HTTP 401)", ErrAccess))
+	case http.StatusForbidden:
+		return fault.Wrap(ErrAccess.Error(), errHTTPForbidden)
 	case http.StatusTooManyRequests:
 		c.mu.Lock()
 		c.blockedUntil = time.Now().Add(5 * time.Minute)
@@ -163,37 +172,62 @@ func maxTime(a, b time.Time) time.Time {
 	return b
 }
 
+func (c *Client) checkWeb(ctx context.Context, id string) (Stream, error) {
+	params := url.Values{"aid": {"1988"}, "sourceType": {"54"}, "uniqueId": {id}}
+	var web webResponse
+	if err := c.get(ctx, c.base+"/api-live/user/room/?"+params.Encode(), &web); err != nil {
+		return Stream{}, err
+	}
+	return web.stream()
+}
+
+func (c *Client) checkWebcast(ctx context.Context, id string) (Stream, error) {
+	params := url.Values{"aid": {"1988"}, "unique_id": {id}}
+	var info roomResponse
+	if err := c.get(ctx, c.webcast+"/webcast/room/info_by_user/?"+params.Encode(), &info); err != nil {
+		return Stream{}, err
+	}
+	return info.stream()
+}
+
 func (c *Client) Check(ctx context.Context, username string) (Stream, error) {
 	id, err := ParseID(username)
 	if err != nil {
 		return Stream{}, err
 	}
-	params := url.Values{"aid": {"1988"}, "sourceType": {"54"}, "uniqueId": {id}}
-	var web webResponse
-	err = c.get(ctx, c.base+"/api-live/user/room/?"+params.Encode(), &web)
-	var primary Stream
-	if err == nil {
-		primary, err = web.stream()
+	c.mu.Lock()
+	webcastFirst, client, cookie := c.webcastFirst, c.http, c.cookie
+	c.mu.Unlock()
+	first, fallback := c.checkWeb, c.checkWebcast
+	if webcastFirst {
+		first, fallback = fallback, first
 	}
+	primary, err := first(ctx, id)
 	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrRateLimited) || ctx.Err() != nil {
 		return primary, err
 	}
-	// Some accounts expose different playback data through the webcast route.
-	var info roomResponse
-	params = url.Values{"aid": {"1988"}, "unique_id": {id}}
-	secondErr := c.get(ctx, c.webcast+"/webcast/room/info_by_user/?"+params.Encode(), &info)
+	secondary, secondErr := fallback(ctx, id)
 	if secondErr == nil {
-		var secondary Stream
-		secondary, secondErr = info.stream()
-		if secondErr == nil {
-			if !secondary.Live && (primary.Live || errors.Is(err, ErrAccess)) {
-				return primary, err
+		// A route-wide 403 can coexist with a valid offline result. A known
+		// live room or explicit account denial takes precedence over it.
+		forbidden := errors.Is(err, errHTTPForbidden)
+		denied := errors.Is(err, ErrAccess) && !forbidden
+		if !secondary.Live && (primary.Live || denied) {
+			return primary, err
+		}
+		// Skip a blocked web route across the queue until it succeeds as a
+		// fallback. Discard observations from a replaced session or transport.
+		if forbidden || webcastFirst {
+			c.mu.Lock()
+			if c.http == client && c.cookie == cookie {
+				c.webcastFirst = !webcastFirst
 			}
-			return secondary, nil
+			c.mu.Unlock()
 		}
-		if secondary.Live {
-			primary = secondary
-		}
+		return secondary, nil
+	}
+	if secondary.Live {
+		primary = secondary
 	}
 	if errors.Is(secondErr, ErrRateLimited) {
 		return primary, secondErr
