@@ -56,6 +56,7 @@ func (a *application) saveSettings(cfg state.Config) error {
 	_, ffmpegErr := ffmpeg.Check(a.ctx, cfg.FFmpegPath)
 	a.update(func() {
 		a.cfg = a.store.Config()
+		a.applyLanguage()
 		a.loadNumbers()
 		a.ffmpeg = ffmpegErr == nil
 		a.toasts = append(a.toasts, "Settings saved")

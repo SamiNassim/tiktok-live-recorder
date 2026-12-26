@@ -76,6 +76,22 @@ Public streams can work without an account. If TikTok requires login or limits
 access, add a signed-in browser session as described below. Authentication does
 not grant access to streams that your account is not permitted to watch.
 
+## Interface language
+
+On the first launch without a saved language, the app selects the first supported
+language in your system’s preferred-language list. It saves that choice and
+uses English if none of your preferred languages are supported.
+
+For Chinese, an explicit script preference takes priority. `zh-Hans` selects
+Simplified Chinese and `zh-Hant` selects Traditional Chinese. Without an explicit
+script, `zh-TW`, `zh-HK`, and `zh-MO` select Traditional Chinese. A general `zh`
+preference selects Simplified Chinese.
+
+To switch languages, open **Settings → Language / 语言**, choose **English**,
+**简体中文**, or **繁體中文**, then click **Save settings**. The change takes
+effect immediately. In Chinese, use **设置 → 语言 / Language → 保存设置** or
+**設定 → 語言 / Language → 儲存設定**.
+
 ## Account setup
 
 **We strongly recommend creating a brand-new TikTok account dedicated to this
@@ -309,7 +325,7 @@ successfully.
 
 ## Settings and local data
 
-Settings include appearance, the recordings folder, polling intervals, account
+Settings include language, appearance, the recordings folder, polling intervals, account
 cookies, proxy routing, recording splits, optional FFmpeg processing, and desktop
 recording-start notifications.
 Notifications can be disabled and may also require OS notification permission.

@@ -39,27 +39,27 @@ func (a *application) streamerLogIssue(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Padding(14, 16).Gap(14).AlignItems(ui.Center).FillWidth().Background(t.Warning.Alpha(0.08)).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-			ui.Text(c, "Current issue").FontSize(12).FontWeight(600).TextColor(t.Warning)
-			ui.Text(c, r.Error).FontSize(12).Selectable()
+			ui.Text(c, a.tr("Current issue")).FontSize(12).FontWeight(600).TextColor(t.Warning)
+			ui.Text(c, a.errorText(r.Error)).FontSize(12).Selectable()
 			detail := "Resolve the issue above; checks retry automatically. The warning clears when the failed operation succeeds."
 			if !a.snapshot.Polling {
 				detail = "Monitoring is disabled. Enable it in Settings to retry."
 			} else if r.Streamer.Paused {
 				detail = "Monitoring is paused for this streamer. Resume monitoring to retry."
 			}
-			ui.Text(c, detail).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, a.tr(detail)).FontSize(11).TextColor(t.TextMuted)
 		})
-		if ui.Button(c, "Retry check").Disabled(a.busy || !a.canRetryCheck(r)).Clicked() {
+		if ui.Button(c, a.tr("Retry check")).Disabled(a.busy || !a.canRetryCheck(r)).Clicked() {
 			a.retryCheck(r.Streamer.ID)
 		}
 	})
 }
 
-func logMenu(m *ui.Menu, entry logging.Entry, services ui.Services) {
-	if m.Item("Copy message").Chosen() {
+func (a *application) logMenu(m *ui.Menu, entry logging.Entry, services ui.Services) {
+	if m.Item(a.tr("Copy message")).Chosen() {
 		services.WriteClipboard(entry.Message)
 	}
-	if m.Item("Copy diagnostic details").Disabled(entry.Details == "").Chosen() {
+	if m.Item(a.tr("Copy diagnostic details")).Disabled(entry.Details == "").Chosen() {
 		services.WriteClipboard(entry.Details)
 	}
 }

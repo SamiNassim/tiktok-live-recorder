@@ -16,6 +16,7 @@ import (
 
 type Config struct {
 	Window                   Window         `json:"window"`
+	Language                 string         `json:"language,omitempty"`
 	Theme                    string         `json:"theme"`
 	RecordingPath            string         `json:"recording_path"`
 	FFmpegPath               string         `json:"ffmpeg_path,omitempty"`
@@ -121,6 +122,9 @@ func (c Config) Validate() error {
 		return errors.New("choose MB or GB for the recording split size")
 	}
 
+	if c.Language != "" && c.Language != "en" && c.Language != "zh" && c.Language != "zh-Hant" {
+		return errors.New("choose English, Simplified Chinese, or Traditional Chinese for the interface language")
+	}
 	if c.Theme != "system" && c.Theme != "dark" && c.Theme != "light" {
 		return errors.New("choose System, Dark, or Light appearance")
 	}

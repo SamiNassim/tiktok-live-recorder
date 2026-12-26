@@ -86,21 +86,24 @@ func filteredLogs(entries []logging.Entry, query, level, streamer string) []logg
 	return out
 }
 
-func timestamp(t time.Time) string {
+func (a *application) timestamp(t time.Time) string {
 	if t.IsZero() {
 		return "—"
 	}
+	if translations[a.language] != nil {
+		return t.Local().Format("01月02日 15:04:05")
+	}
 	return t.Local().Format("Jan 02, 15:04:05")
 }
-func duration(d time.Duration) string {
+func (a *application) duration(d time.Duration) string {
 	s := max(int(d.Seconds()), 0)
 	if s >= 3600 {
-		return fmt.Sprintf("%dh %02dm", s/3600, (s/60)%60)
+		return a.tr("%dh %02dm", s/3600, (s/60)%60)
 	}
 	if s >= 60 {
-		return fmt.Sprintf("%dm %02ds", s/60, s%60)
+		return a.tr("%dm %02ds", s/60, s%60)
 	}
-	return fmt.Sprintf("%ds", s)
+	return a.tr("%ds", s)
 }
 func bytesLabel(n int64) string {
 	if n >= 1<<30 {

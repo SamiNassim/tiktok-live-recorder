@@ -21,13 +21,13 @@ func (a *application) sessionBadge() sessionBadge {
 	saved, savedErr := tiktok.ParseCookie(a.store.Config().Cookie)
 	cookie, err := tiktok.ParseCookie(a.cfg.Cookie)
 	if err != nil || savedErr != nil {
-		return sessionBadge{name: "Session invalid", detail: "Check in Settings", tooltip: "The cookie format is invalid. Update it in Settings.", invalid: true}
+		return sessionBadge{name: a.tr("Session invalid"), detail: a.tr("Check in Settings"), tooltip: a.tr("The cookie format is invalid. Update it in Settings."), invalid: true}
 	}
 	if cookie != saved {
-		return sessionBadge{name: "Session changes unsaved", detail: "Save in Settings", tooltip: "Save your session changes in Settings before this account is used.", attention: true}
+		return sessionBadge{name: a.tr("Session changes unsaved"), detail: a.tr("Save in Settings"), tooltip: a.tr("Save your session changes in Settings before this account is used."), attention: true}
 	}
 	if saved == "" {
-		return sessionBadge{name: "Guest mode", detail: "Account optional · Settings", tooltip: "Public streams can be recorded without an account. Set up an optional TikTok account in Settings for restricted streams."}
+		return sessionBadge{name: a.tr("Guest mode"), detail: a.tr("Account optional · Settings"), tooltip: a.tr("Public streams can be recorded without an account. Set up an optional TikTok account in Settings for restricted streams.")}
 	}
 	if a.account != nil && a.accountCookie == saved && a.account.Username != "" {
 		username := "@" + strings.TrimPrefix(strings.TrimSpace(a.account.Username), "@")
@@ -35,18 +35,18 @@ func (a *application) sessionBadge() sessionBadge {
 		if name == "" {
 			name = username
 		}
-		return sessionBadge{name: name, detail: username, avatar: a.account.Avatar, tooltip: name + "\n" + username + "\nLast verified account for the saved session. Open Settings to validate again."}
+		return sessionBadge{name: name, detail: username, avatar: a.account.Avatar, tooltip: name + "\n" + username + "\n" + a.tr("Last verified account for the saved session. Open Settings to validate again.")}
 	}
 	if a.validating || a.cookieLastChecked != a.cfg.Cookie {
-		return sessionBadge{name: "Checking session…", detail: "Verifying TikTok account", tooltip: "Checking the account associated with your saved session.", attention: true}
+		return sessionBadge{name: a.tr("Checking session…"), detail: a.tr("Verifying TikTok account"), tooltip: a.tr("Checking the account associated with your saved session."), attention: true}
 	}
 	if errors.Is(a.accountError, tiktok.ErrSessionExpired) {
-		return sessionBadge{name: "Session expired", detail: "Update in Settings", tooltip: "Sign in again and update your sessionid value in Settings.", invalid: true}
+		return sessionBadge{name: a.tr("Session expired"), detail: a.tr("Update in Settings"), tooltip: a.tr("Sign in again and update your sessionid value in Settings."), invalid: true}
 	}
 	if errors.Is(a.accountError, tiktok.ErrAccess) {
-		return sessionBadge{name: "Session rejected", detail: "Check in Settings", tooltip: "TikTok rejected account access. Validate the session again in Settings.", invalid: true}
+		return sessionBadge{name: a.tr("Session rejected"), detail: a.tr("Check in Settings"), tooltip: a.tr("TikTok rejected account access. Validate the session again in Settings."), invalid: true}
 	}
-	return sessionBadge{name: "Session unverified", detail: "Check in Settings", tooltip: "The saved session could not be verified. Check your connection or validate the account again in Settings.", attention: true}
+	return sessionBadge{name: a.tr("Session unverified"), detail: a.tr("Check in Settings"), tooltip: a.tr("The saved session could not be verified. Check your connection or validate the account again in Settings."), attention: true}
 }
 
 func (a *application) sessionIndicator(c *ui.Context) {
@@ -59,14 +59,14 @@ func (a *application) sessionIndicator(c *ui.Context) {
 	if badge.invalid {
 		color = t.Danger
 	}
-	if ui.ButtonBase(c).Label("TikTok session").FillWidth().MinWidth(0).Padding(0).Tooltip(badge.tooltip).Children(func() {
+	if ui.ButtonBase(c).Label(a.tr("TikTok session")).FillWidth().MinWidth(0).Padding(0).Tooltip(badge.tooltip).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(10).AlignItems(ui.Center).Children(func() {
 			if badge.avatar != "" {
 				if avatar := a.avatar(c, badge.avatar); avatar != nil {
-					ui.Image(c, avatar).Label("TikTok account avatar").Size(32, 32).Shrink(0).Radius(16)
+					ui.Image(c, avatar).Label(a.tr("TikTok account avatar")).Size(32, 32).Shrink(0).Radius(16)
 				} else {
 					initial, _ := utf8.DecodeRuneInString(badge.name)
-					ui.Box(c).Label("TikTok account avatar placeholder").Size(32, 32).Shrink(0).Radius(16).Background(t.Accent.Alpha(0.15)).Center().Children(func() {
+					ui.Box(c).Label(a.tr("TikTok account avatar placeholder")).Size(32, 32).Shrink(0).Radius(16).Background(t.Accent.Alpha(0.15)).Center().Children(func() {
 						ui.Text(c, strings.ToUpper(string(initial))).FontWeight(600).TextColor(t.Accent)
 					})
 				}

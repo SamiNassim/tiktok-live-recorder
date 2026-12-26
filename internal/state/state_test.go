@@ -171,3 +171,31 @@ func TestWindowStateDoesNotOverwritePreferences(t *testing.T) {
 		t.Fatalf("lost window or preference: %+v", r.Config())
 	}
 }
+
+func TestLanguagePreference(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"theme":"dark"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(dir)
+	if err != nil || s.Config().Language != "" {
+		t.Fatal("existing settings must allow first-launch language detection", err)
+	}
+	for _, language := range []string{"en", "zh", "zh-Hant"} {
+		cfg := s.Config()
+		cfg.Language = language
+		if err := s.SaveConfig(cfg); err != nil {
+			t.Fatal(err)
+		}
+		s, err = Open(dir)
+		if err != nil || s.Config() != cfg {
+			t.Fatal("could not restore language", language, err)
+		}
+	}
+	saved := s.Config()
+	cfg := saved
+	cfg.Language = "unknown"
+	if err := s.SaveConfig(cfg); err == nil || s.Config() != saved {
+		t.Fatal("unsupported language accepted")
+	}
+}

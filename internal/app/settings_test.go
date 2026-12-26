@@ -18,6 +18,7 @@ func TestUnsavedSettingsTracksEditsAndReverts(t *testing.T) {
 		name string
 		edit func()
 	}{
+		{"language", func() { a.cfg.Language = "zh" }},
 		{"cookie", func() { a.cfg.Cookie = "synthetic-cookie" }},
 		{"recording folder", func() { a.cfg.RecordingPath += "-new" }},
 		{"notifications", func() { a.cfg.Notifications = !saved.Notifications }},

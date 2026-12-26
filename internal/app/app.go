@@ -54,6 +54,7 @@ type application struct {
 	logRowsCache  tableCache[logging.Entry]
 	recordRows    tableCache[state.Recording]
 
+	language                        string
 	page                            string
 	query, status, priority, order  string
 	logQuery, level, logStreamer    string
@@ -78,7 +79,8 @@ type application struct {
 	ffmpeg, preview                              bool
 	starting                                     bool
 	ffmpegOpen, ffmpegInstalling, ffmpegChecking bool
-	ffmpegProgress, ffmpegError                  string
+	ffmpegProgress                               ffmpeg.Progress
+	ffmpegError                                  string
 	ffmpegCancel                                 context.CancelFunc
 
 	normalSeconds, coldSeconds, delaySeconds float64
@@ -93,6 +95,7 @@ type application struct {
 func newApplication(store *state.Store, log *logging.Log) *application {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &application{store: store, log: log, ctx: ctx, cancel: cancel, cfg: store.Config(), page: "streamers", status: "All statuses", priority: "All priorities", order: "Last recorded", level: "All levels", streamSelected: -1}
+	a.language = resolveLanguage(a.cfg.Language, nil)
 	a.data, a.dataRevision = store.DataSince(0)
 	a.logo, a.lightLogo, _ = decodeLogos(assets.DarkIcon, assets.Icon)
 	a.avatars = make(map[string]*ui.Bitmap)
@@ -237,6 +240,7 @@ func Run(dir string, preview bool) error {
 		return err
 	}
 	mygo.App.SetName(Name)
+	mygo.App.SetLanguages(languages...)
 	if packagedVersion := mygo.App.Version(); packagedVersion != "" {
 		Version = packagedVersion
 	}
@@ -286,18 +290,16 @@ func Run(dir string, preview bool) error {
 	})
 	mygo.App.WhenReady(func() {
 		mygo.Theme.SetSource(mygo.ThemeSource(a.cfg.Theme))
+		if a.cfg.Language == "" {
+			if err := a.initializeLanguage(mygo.App.PreferredLanguages()); err != nil {
+				a.message = "Could not save the detected language. Try Save settings again."
+				a.log.WriteError("WARN", "settings", a.message, err)
+			}
+		}
+		mygo.App.SetLocale(a.language)
 		a.window = mygo.NewWindow(mygo.WindowOptions{Title: Name, StateKey: "main", Width: 1400, Height: 900, MinWidth: 1050, MinHeight: 650, Content: ui.View(a.view), BackgroundColor: "light-dark(#f1f1f1, #151515)"})
 		_ = a.window.SetIcon(assets.Icon)
-		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-			{Role: mygo.RoleAppMenu},
-			{Label: "File", Submenu: []*mygo.MenuItem{
-				{Label: "Add streamer…", Accelerator: "CmdOrCtrl+N", Click: func(_ *mygo.MenuItem, _ *mygo.Window) { a.addOpen = true; a.window.Invalidate() }},
-				{Label: "Open recordings", Accelerator: "CmdOrCtrl+O", Click: func(_ *mygo.MenuItem, _ *mygo.Window) { a.openFolder(a.cfg.RecordingPath) }},
-				{Label: "Settings…", Accelerator: "CmdOrCtrl+,", Click: func(_ *mygo.MenuItem, _ *mygo.Window) { a.page = "settings"; a.window.Invalidate() }},
-				mygo.Separator(), {Role: mygo.RoleQuit},
-			}},
-			{Role: mygo.RoleEditMenu}, {Role: mygo.RoleWindowMenu},
-		}))
+		a.setMenu()
 		go a.updates()
 		if !a.preview {
 			a.starting = true
@@ -318,6 +320,19 @@ func Run(dir string, preview bool) error {
 	shutdown()
 	<-closed
 	return err
+}
+
+func (a *application) setMenu() {
+	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+		{Role: mygo.RoleAppMenu},
+		{Label: a.tr("File"), Submenu: []*mygo.MenuItem{
+			{Label: a.tr("Add streamer…"), Accelerator: "CmdOrCtrl+N", Click: func(_ *mygo.MenuItem, _ *mygo.Window) { a.addOpen = true; a.window.Invalidate() }},
+			{Label: a.tr("Open recordings"), Accelerator: "CmdOrCtrl+O", Click: func(_ *mygo.MenuItem, _ *mygo.Window) { a.openFolder(a.cfg.RecordingPath) }},
+			{Label: a.tr("Settings…"), Accelerator: "CmdOrCtrl+,", Click: func(_ *mygo.MenuItem, _ *mygo.Window) { a.page = "settings"; a.window.Invalidate() }},
+			mygo.Separator(), {Role: mygo.RoleQuit},
+		}},
+		{Role: mygo.RoleEditMenu}, {Role: mygo.RoleWindowMenu},
+	}))
 }
 
 func (a *application) updates() {
@@ -363,7 +378,7 @@ func (a *application) updates() {
 			a.update(func() {
 				a.refresh()
 				if a.store.Config().Notifications && mygo.NotificationsSupported() {
-					n := mygo.NewNotification(mygo.NotificationOptions{Title: "Recording started", Body: event.Name + " is live. Your recording has started.", Group: "recordings"})
+					n := mygo.NewNotification(mygo.NotificationOptions{Title: a.tr("Recording started"), Body: a.tr("%s is live. Your recording has started.", event.Name), Group: "recordings"})
 					n.OnClick(func() { a.window.Show(); a.window.Focus(); a.page = "streamers"; a.window.Invalidate() })
 					if err := n.Show(); err != nil {
 						a.log.WriteError("WARN", "notifications", "Could not show the desktop notification: "+fault.Reason(err)+". Recording has started and is unaffected.", err)
@@ -383,11 +398,11 @@ func (a *application) view(c *ui.Context) {
 	a.autoValidateCookie(c)
 	t := c.Theme()
 	if a.message != "" {
-		c.AddToast(ui.Toast{Title: a.message, Type: "error", Timeout: 6 * time.Second})
+		c.AddToast(ui.Toast{Title: a.errorText(a.message), Type: "error", Timeout: 6 * time.Second})
 		a.message = ""
 	}
 	for _, message := range a.toasts {
-		c.AddToast(ui.Toast{Title: message, Type: "success"})
+		c.AddToast(ui.Toast{Title: a.tr(message), Type: "success"})
 	}
 	a.toasts = nil
 	for _, failure := range a.processingFailures {
@@ -396,11 +411,11 @@ func (a *application) view(c *ui.Context) {
 			title = "Recording repair failed"
 		}
 		c.AddToast(ui.Toast{
-			Title:       title,
-			Description: filepath.Base(failure.Path) + "\n" + failure.Message,
+			Title:       a.tr(title),
+			Description: filepath.Base(failure.Path) + "\n" + a.errorText(failure.Message),
 			Type:        "error",
 			Timeout:     10 * time.Second,
-			Action:      "View logs",
+			Action:      a.tr("View logs"),
 			OnAction:    func() { a.viewStreamerLogs(failure.StreamerID) },
 		})
 	}
@@ -409,7 +424,7 @@ func (a *application) view(c *ui.Context) {
 		a.sidebar(c)
 		ui.Column(c).Grow(1).MinWidth(0).Padding(28).Gap(22).Children(func() {
 			if a.preview {
-				ui.Text(c, "DESIGN PREVIEW · monitoring is disabled").FontSize(11).TextColor(t.Warning)
+				ui.Text(c, a.tr("DESIGN PREVIEW · monitoring is disabled")).FontSize(11).TextColor(t.Warning)
 			}
 			switch a.page {
 			case "recordings":
@@ -440,11 +455,11 @@ func (a *application) sidebar(c *ui.Context) {
 				ui.Image(c, logo).Size(66, 66)
 			}
 			ui.Text(c, "TikTok LIVE").FontSize(18).FontWeight(700)
-			ui.Text(c, "RECORDER").FontSize(11).FontWeight(600).TextColor(t.TextMuted)
+			ui.Text(c, a.tr("RECORDER")).FontSize(11).FontWeight(600).TextColor(t.TextMuted)
 		})
 		ui.Sidebar(c, &a.page, func() {
 			for _, nav := range []struct{ id, label string }{{"streamers", "Streamers"}, {"recordings", "Recordings"}, {"logs", "Logs"}, {"settings", "Settings"}} {
-				navigationItem(c, nav.id, nav.label, a.page == nav.id)
+				navigationItem(c, nav.id, a.tr(nav.label), a.page == nav.id)
 			}
 		}).Width(192).Grow(1).Background(background)
 		ui.Column(c).Padding(14, 10).Gap(12).Children(func() {
@@ -456,14 +471,14 @@ func (a *application) sidebar(c *ui.Context) {
 				ffmpeg = "FFmpeg ready"
 				color = t.Success
 			}
-			ui.Text(c, "●  "+ffmpeg).FontSize(12).TextColor(color)
+			ui.Text(c, "●  "+a.tr(ffmpeg)).FontSize(12).TextColor(color)
 			listener, listenerColor := "Monitoring active", t.Success
 			if !a.snapshot.Polling {
 				listener, listenerColor = "Monitoring disabled", t.Warning
 			}
 			ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 				ui.Icon(c, connectionIcon).Size(15, 15).TextColor(listenerColor)
-				ui.Text(c, listener).FontSize(11).TextColor(listenerColor).MaxLines(2).Grow(1)
+				ui.Text(c, a.tr(listener)).FontSize(11).TextColor(listenerColor).MaxLines(2).Grow(1)
 			})
 			ui.Text(c, "v"+Version).FontSize(10).TextColor(t.TextMuted)
 		})
@@ -526,7 +541,7 @@ func (a *application) validateCookie() {
 				a.account = &account
 				a.accountCookie = cookie
 				a.accountError = nil
-				a.accountMessage = "Authenticated as " + account.Name + " · @" + account.Username
+				a.accountMessage = ""
 			}
 		})
 	}()
@@ -553,8 +568,9 @@ func (a *application) autoValidateCookie(c *ui.Context) {
 }
 
 func (a *application) choosePath(directory bool, destination *string) {
+	title := a.tr("Choose a path")
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.window, Title: "Choose a path", Directory: directory, CreateDirectories: directory})
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.window, Title: title, Directory: directory, CreateDirectories: directory})
 		a.update(func() {
 			if err != nil {
 				a.message = err.Error()

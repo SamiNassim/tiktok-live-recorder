@@ -189,39 +189,46 @@ func TestOriginalFLVActionsCheckFileWhenChosen(t *testing.T) {
 }
 
 func TestRecordingConversionMenuAvailability(t *testing.T) {
-	a := accountFixture(t)
-	a.page = "recordings"
-	now := time.Now()
-	a.data.Recordings = []state.Recording{
-		{ID: "failed", Name: "Failed Demo", Path: "failed.flv", EndedAt: now, Error: "Synthetic processing error"},
-		{ID: "raw", Name: "Raw Demo", Path: "raw.flv", EndedAt: now},
-		{ID: "active", Name: "Active Demo", Path: "active.flv"},
-		{ID: "deleted", Name: "Deleted Demo", Path: "deleted.flv", EndedAt: now, RawDeleted: true},
-		{ID: "done", Name: "Completed Demo", Path: "done.flv", ProcessedPath: "done.mp4", EndedAt: now},
-		{ID: "queued", Name: "Queued Demo", Path: "queued.flv", EndedAt: now},
-	}
-	a.snapshot.Processing = map[string]monitor.ProcessingState{"queued.flv": {Queued: true}}
-	tt := ui.NewTester(a.view, 1400, 900)
-	for _, r := range a.data.Recordings {
-		label, ok := tt.Find(r.Name)
-		if !ok {
-			t.Fatal("recording row missing", r.Name)
-		}
-		tt.RightClickAt(label.X, label.Y+label.H/2)
-		if !slices.Contains(tt.Menu(), "Convert to MP4") || slices.Contains(tt.Menu(), "Repair recording…") {
-			t.Fatal("unexpected conversion actions", r.Name, tt.Menu())
-		}
-		if err := tt.ChooseMenuItem("Convert to MP4"); err == nil {
-			t.Fatal("conversion enabled in preview", r.Name)
-		}
-		tt.CloseMenu()
-	}
-	a.preview, a.engine = false, &monitor.Engine{}
-	tt.Frame()
-	row, _ := tt.Find("Failed Demo")
-	tt.RightClickAt(row.X, row.Y+row.H/2)
-	if err := tt.ChooseMenuItem("Convert to MP4"); err != nil || !a.conversionOpen || a.conversionTarget.ID != "failed" {
-		t.Fatal("could not reopen conversion after failure", err)
+	for _, tc := range []struct{ lang, action string }{
+		{"en", "Convert to MP4"}, {"zh", "转换为 MP4"}, {"zh-Hant", "轉換為 MP4"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			a := accountFixture(t)
+			a.language, a.page = tc.lang, "recordings"
+			now := time.Now()
+			a.data.Recordings = []state.Recording{
+				{ID: "failed", Name: "Failed Demo", Path: "failed.flv", EndedAt: now, Error: "Synthetic processing error"},
+				{ID: "raw", Name: "Raw Demo", Path: "raw.flv", EndedAt: now},
+				{ID: "active", Name: "Active Demo", Path: "active.flv"},
+				{ID: "deleted", Name: "Deleted Demo", Path: "deleted.flv", EndedAt: now, RawDeleted: true},
+				{ID: "done", Name: "Completed Demo", Path: "done.flv", ProcessedPath: "done.mp4", EndedAt: now},
+				{ID: "queued", Name: "Queued Demo", Path: "queued.flv", EndedAt: now},
+			}
+			a.snapshot.Processing = map[string]monitor.ProcessingState{"queued.flv": {Queued: true}}
+			tt := ui.NewTester(a.view, 1400, 900)
+			tt.SetLocale(tc.lang)
+			for _, r := range a.data.Recordings {
+				label, ok := tt.Find(r.Name)
+				if !ok {
+					t.Fatal("recording row missing", r.Name)
+				}
+				tt.RightClickAt(label.X, label.Y+label.H/2)
+				if !slices.Contains(tt.Menu(), tc.action) || slices.Contains(tt.Menu(), "Repair recording…") {
+					t.Fatal("unexpected conversion actions", r.Name, tt.Menu())
+				}
+				if err := tt.ChooseMenuItem(tc.action); err == nil {
+					t.Fatal("conversion enabled in preview", r.Name)
+				}
+				tt.CloseMenu()
+			}
+			a.preview, a.engine = false, &monitor.Engine{}
+			tt.Frame()
+			row, _ := tt.Find("Failed Demo")
+			tt.RightClickAt(row.X, row.Y+row.H/2)
+			if err := tt.ChooseMenuItem(tc.action); err != nil || !a.conversionOpen || a.conversionTarget.ID != "failed" {
+				t.Fatal("could not reopen conversion after failure", err)
+			}
+		})
 	}
 }
 
@@ -324,7 +331,7 @@ func testRecordingConversionRow(t *testing.T, theme string, width int) {
 		t.Fatalf("conversion must show only its overall percentage, got %d", percentages)
 	}
 	for _, text := range []string{"Processed this pass: 12m 34s", "Speed: 1.2×", "Elapsed: 2m", "Recovery can add passes"} {
-		if !strings.Contains(conversionDetails(job, now), text) {
+		if !strings.Contains(a.conversionDetails(job, now), text) {
 			t.Fatalf("conversion details missing %q", text)
 		}
 	}

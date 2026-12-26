@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,9 +25,9 @@ func (a *application) recordingProcessing(r state.Recording) bool {
 	return ok
 }
 
-func conversionStatus(job monitor.ProcessingState) string {
+func (a *application) conversionStatus(job monitor.ProcessingState) string {
 	if job.Queued {
-		return "Queued…"
+		return a.tr("Queued…")
 	}
 	phase := "Converting"
 	if job.Repair {
@@ -50,27 +49,27 @@ func conversionStatus(job monitor.ProcessingState) string {
 	case "Finishing conversion":
 		phase = "Finishing"
 	case "Canceling conversion":
-		return "Canceling…"
+		return a.tr("Canceling…")
 	}
 	if job.Overall >= 0 {
-		return fmt.Sprintf("%s %d%%", phase, job.Overall)
+		return a.tr("%s %d%%", a.tr(phase), job.Overall)
 	}
-	return phase + "…"
+	return a.tr(phase) + "…"
 }
 
-func conversionDetails(job monitor.ProcessingState, now time.Time) string {
-	parts := []string{conversionStatus(job)}
+func (a *application) conversionDetails(job monitor.ProcessingState, now time.Time) string {
+	parts := []string{a.conversionStatus(job)}
 	if job.Progress.MediaTime > 0 {
-		parts = append(parts, "Processed this pass: "+duration(job.Progress.MediaTime))
+		parts = append(parts, a.tr("Processed this pass: %s", a.duration(job.Progress.MediaTime)))
 	}
 	if job.Progress.Speed > 0 {
-		parts = append(parts, fmt.Sprintf("Speed: %.1f×", job.Progress.Speed))
+		parts = append(parts, a.tr("Speed: %.1f×", job.Progress.Speed))
 	}
 	if !job.StartedAt.IsZero() {
-		parts = append(parts, "Elapsed: "+duration(now.Sub(job.StartedAt)))
+		parts = append(parts, a.tr("Elapsed: %s", a.duration(now.Sub(job.StartedAt))))
 	}
 	if !job.Queued {
-		parts = append(parts, "Overall estimates media work across all passes, not time remaining. Recovery can add passes and revise the estimate.")
+		parts = append(parts, a.tr("Overall estimates media work across all passes, not time remaining. Recovery can add passes and revise the estimate."))
 	}
 	return strings.Join(parts, "\n")
 }
@@ -107,31 +106,31 @@ func (a *application) withOriginalFLV(path string, action func(string)) {
 
 func (a *application) recordingMenu(m *ui.Menu, r state.Recording, services ui.Services) {
 	path := recordingPlaybackPath(r)
-	if m.Item("Open recording").Disabled(a.busy || path == "" || r.EndedAt.IsZero()).Chosen() {
+	if m.Item(a.tr("Open recording")).Disabled(a.busy || path == "" || r.EndedAt.IsZero()).Chosen() {
 		a.work(func() error { return mygo.Shell.OpenPath(path) })
 	}
-	if m.Item("Show in folder").Disabled(path == "").Chosen() {
+	if m.Item(a.tr("Show in folder")).Disabled(path == "").Chosen() {
 		a.reveal(path)
 	}
-	if m.Item("Copy file path").Disabled(path == "").Chosen() {
+	if m.Item(a.tr("Copy file path")).Disabled(path == "").Chosen() {
 		services.WriteClipboard(path)
 	}
 	if r.ProcessedPath != "" {
 		m.Separator()
-		if m.Item("Open original FLV").Disabled(a.busy || r.RawDeleted || r.Path == "" || r.EndedAt.IsZero()).Chosen() {
+		if m.Item(a.tr("Open original FLV")).Disabled(a.busy || r.RawDeleted || r.Path == "" || r.EndedAt.IsZero()).Chosen() {
 			a.withOriginalFLV(r.Path, func(path string) {
 				a.work(func() error { return mygo.Shell.OpenPath(path) })
 			})
 		}
-		if m.Item("Show original FLV in folder").Disabled(r.RawDeleted || r.Path == "").Chosen() {
+		if m.Item(a.tr("Show original FLV in folder")).Disabled(r.RawDeleted || r.Path == "").Chosen() {
 			a.withOriginalFLV(r.Path, a.reveal)
 		}
-		if m.Item("Copy original FLV path").Disabled(r.RawDeleted || r.Path == "").Chosen() {
+		if m.Item(a.tr("Copy original FLV path")).Disabled(r.RawDeleted || r.Path == "").Chosen() {
 			a.withOriginalFLV(r.Path, services.WriteClipboard)
 		}
 	}
 	m.Separator()
-	if m.Item("Convert to MP4").Disabled(!a.canConvert(r)).Chosen() {
+	if m.Item(a.tr("Convert to MP4")).Disabled(!a.canConvert(r)).Chosen() {
 		a.conversionTarget, a.conversionOpen, a.forceRepair = r, true, false
 	}
 	if job, ok := a.snapshot.Processing[r.Path]; ok {
@@ -139,12 +138,12 @@ func (a *application) recordingMenu(m *ui.Menu, r state.Recording, services ui.S
 		if job.Repair {
 			cancelLabel = "Cancel repair"
 		}
-		if m.Item(cancelLabel).Disabled(a.busy || a.preview || a.engine == nil || !job.Cancelable).Chosen() {
+		if m.Item(a.tr(cancelLabel)).Disabled(a.busy || a.preview || a.engine == nil || !job.Cancelable).Chosen() {
 			a.work(func() error { return a.engine.CancelProcessing(r.ID) })
 		}
 	}
 	m.Separator()
-	if m.Item("Remove from history").Disabled(a.busy || a.preview || r.EndedAt.IsZero()).Chosen() {
+	if m.Item(a.tr("Remove from history")).Disabled(a.busy || a.preview || r.EndedAt.IsZero()).Chosen() {
 		a.work(func() error {
 			if err := a.store.RemoveRecording(r.ID); err != nil {
 				return err
@@ -160,31 +159,31 @@ func (a *application) recordingConversionDialog(c *ui.Context) {
 		r := a.conversionTarget
 		const width = 440
 		muted := c.Theme().TextMuted
-		ui.Text(c, "Convert recording").FontSize(22).FontWeight(600)
+		ui.Text(c, a.tr("Convert recording")).FontSize(22).FontWeight(600)
 		ui.Text(c, filepath.Base(r.Path)).FontSize(12).TextColor(muted).Width(width).SingleLine().Tooltip(r.Path)
 		ui.RadioGroup(c, func() {
-			ui.Radio(c, &a.forceRepair, false, "Automatic (recommended)")
-			ui.Text(c, "Analyze the FLV and choose how to convert it. If damaged media prevents conversion, try repair automatically.").FontSize(13).TextColor(muted).Width(width).Padding(0, 0, 6, 24)
-			ui.Radio(c, &a.forceRepair, true, "Force repair")
-			ui.Text(c, "Skip normal conversion and re-encode with more tolerant settings. Damaged video or audio may be skipped or reconstructed.").FontSize(13).TextColor(muted).Width(width).Padding(0, 0, 0, 24)
-		}).Label("Conversion method")
+			ui.Radio(c, &a.forceRepair, false, a.tr("Automatic (recommended)"))
+			ui.Text(c, a.tr("Analyze the FLV and choose how to convert it. If damaged media prevents conversion, try repair automatically.")).FontSize(13).TextColor(muted).Width(width).Padding(0, 0, 6, 24)
+			ui.Radio(c, &a.forceRepair, true, a.tr("Force repair"))
+			ui.Text(c, a.tr("Skip normal conversion and re-encode with more tolerant settings. Damaged video or audio may be skipped or reconstructed.")).FontSize(13).TextColor(muted).Width(width).Padding(0, 0, 0, 24)
+		}).Label(a.tr("Conversion method"))
 
 		cfg := a.store.Config()
 		if a.forceRepair {
-			ui.Text(c, "Repair may leave visual glitches, gaps or audio sync issues. The original FLV and existing copies are always kept.").Width(width)
+			ui.Text(c, a.tr("Repair may leave visual glitches, gaps or audio sync issues. The original FLV and existing copies are always kept.")).Width(width)
 			if strings.TrimSpace(cfg.FFmpegArgs) != "" {
-				ui.Text(c, "Repair ignores custom FFmpeg output options.").FontSize(12).TextColor(muted).Width(width)
+				ui.Text(c, a.tr("Repair ignores custom FFmpeg output options.")).FontSize(12).TextColor(muted).Width(width)
 			}
 		} else if cfg.PostProcess && cfg.DeleteRawAfterProcessing {
-			ui.Text(c, "Your cleanup setting may delete the original FLV after verification. Recovery and repair always keep it.").Width(width)
+			ui.Text(c, a.tr("Your cleanup setting may delete the original FLV after verification. Recovery and repair always keep it.")).Width(width)
 		} else {
-			ui.Text(c, "The original FLV and existing copies are kept.").Width(width)
+			ui.Text(c, a.tr("The original FLV and existing copies are kept.")).Width(width)
 		}
 		ui.Row(c).Justify(ui.End).Gap(10).Children(func() {
-			if ui.Button(c, "Cancel").Clicked() {
+			if ui.Button(c, a.tr("Cancel")).Clicked() {
 				a.conversionOpen = false
 			}
-			if ui.PrimaryButton(c, "Convert").Disabled(!a.canConvert(r)).Clicked() {
+			if ui.PrimaryButton(c, a.tr("Convert")).Disabled(!a.canConvert(r)).Clicked() {
 				queue := a.engine.RetryProcessing
 				message := "MP4 conversion queued. The original FLV is kept until processing completes."
 				if a.forceRepair {
@@ -210,23 +209,25 @@ func (a *application) recordingConversionDialog(c *ui.Context) {
 
 func (a *application) recordingHistoryDialog(c *ui.Context) {
 	ui.Modal(c, &a.clearHistoryOpen, func() {
-		ui.Text(c, "Clear recording history?").FontSize(22).FontWeight(600)
-		ui.Text(c, "Remove all completed recordings from this list?\nFiles stay on disk. Active recordings stay in the list.").Width(400)
+		ui.Text(c, a.tr("Clear recording history?")).FontSize(22).FontWeight(600)
+		ui.Text(c, a.tr("Remove all completed recordings from this list?\nFiles stay on disk. Active recordings stay in the list.")).Width(400)
 		ui.Row(c).Justify(ui.End).Gap(10).Children(func() {
-			if ui.Button(c, "Cancel").Clicked() {
+			if ui.Button(c, a.tr("Cancel")).Clicked() {
 				a.clearHistoryOpen = false
 			}
-			if ui.PrimaryButton(c, "Clear history").Disabled(a.busy || a.preview).Clicked() {
+			if ui.PrimaryButton(c, a.tr("Clear history")).Disabled(a.busy || a.preview).Clicked() {
 				a.work(func() error {
 					n, err := a.store.ClearRecordingHistory()
 					if err != nil {
 						return err
 					}
-					message := fmt.Sprintf("%d recordings removed from history. Files kept.", n)
-					if n == 1 {
-						message = "1 recording removed from history. File kept."
-					}
-					a.update(func() { a.toasts = append(a.toasts, message) })
+					a.update(func() {
+						message := a.tr("%d recordings removed from history. Files kept.", n)
+						if n == 1 {
+							message = a.tr("1 recording removed from history. File kept.")
+						}
+						a.toasts = append(a.toasts, message)
+					})
 					return nil
 				})
 				a.clearHistoryOpen = false
