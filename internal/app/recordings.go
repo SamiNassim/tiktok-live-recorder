@@ -130,25 +130,16 @@ func (a *application) recordingMenu(m *ui.Menu, r state.Recording, services ui.S
 			a.withOriginalFLV(r.Path, services.WriteClipboard)
 		}
 	}
-	{
-		m.Separator()
-		label := "Convert to MP4…"
-		processing := a.recordingProcessing(r)
-		if processing {
-			label = "Converting to MP4…"
-		} else if r.ProcessedPath != "" {
-			label = "Convert again…"
-		} else if r.Error != "" {
-			label = "Retry MP4 conversion…"
-		}
-		if m.Item(label).Disabled(!a.canConvert(r)).Chosen() {
-			a.conversionTarget, a.conversionOpen, a.forceRepair = r, true, false
-		}
+	m.Separator()
+	if m.Item("Convert to MP4").Disabled(!a.canConvert(r)).Chosen() {
+		a.conversionTarget, a.conversionOpen, a.forceRepair = r, true, false
+	}
+	if job, ok := a.snapshot.Processing[r.Path]; ok {
 		cancelLabel := "Cancel conversion"
-		if a.snapshot.Processing[r.Path].Repair {
+		if job.Repair {
 			cancelLabel = "Cancel repair"
 		}
-		if processing && m.Item(cancelLabel).Disabled(a.busy || a.preview || a.engine == nil || !a.snapshot.Processing[r.Path].Cancelable).Chosen() {
+		if m.Item(cancelLabel).Disabled(a.busy || a.preview || a.engine == nil || !job.Cancelable).Chosen() {
 			a.work(func() error { return a.engine.CancelProcessing(r.ID) })
 		}
 	}

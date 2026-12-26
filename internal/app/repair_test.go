@@ -41,7 +41,7 @@ func TestConversionDialogDefaultsToAutomaticAndExplainsRepair(t *testing.T) {
 				if slices.Contains(tt.Menu(), "Repair recording…") {
 					t.Fatal("repair still has a separate menu item")
 				}
-				if err := tt.ChooseMenuItem("Convert again…"); err != nil {
+				if err := tt.ChooseMenuItem("Convert to MP4"); err != nil {
 					t.Fatal(err)
 				}
 				tt.Advance(300 * time.Millisecond)
@@ -107,7 +107,7 @@ func TestConversionDialogDefaultsToAutomaticAndExplainsRepair(t *testing.T) {
 					t.Fatal("cancel retained the repair target or started a repair")
 				}
 				tt.RightClickAt(row.X, row.Y+row.H/2)
-				if err := tt.ChooseMenuItem("Convert again…"); err != nil {
+				if err := tt.ChooseMenuItem("Convert to MP4"); err != nil {
 					t.Fatal(err)
 				}
 				if !a.conversionOpen || a.forceRepair {
@@ -146,7 +146,7 @@ func TestRepairRowsShowModeCancellationAndFailureToast(t *testing.T) {
 	if !slices.Contains(tt.Menu(), "Cancel repair") {
 		t.Fatal("repair has no cancellation action", tt.Menu())
 	}
-	if err := tt.ChooseMenuItem("Converting to MP4…"); err == nil {
+	if err := tt.ChooseMenuItem("Convert to MP4"); err == nil {
 		t.Fatal("a second repair can be started during processing")
 	}
 	tt.CloseMenu()

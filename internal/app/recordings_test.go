@@ -197,29 +197,31 @@ func TestRecordingConversionMenuAvailability(t *testing.T) {
 		{ID: "raw", Name: "Raw Demo", Path: "raw.flv", EndedAt: now},
 		{ID: "active", Name: "Active Demo", Path: "active.flv"},
 		{ID: "deleted", Name: "Deleted Demo", Path: "deleted.flv", EndedAt: now, RawDeleted: true},
+		{ID: "done", Name: "Completed Demo", Path: "done.flv", ProcessedPath: "done.mp4", EndedAt: now},
+		{ID: "queued", Name: "Queued Demo", Path: "queued.flv", EndedAt: now},
 	}
+	a.snapshot.Processing = map[string]monitor.ProcessingState{"queued.flv": {Queued: true}}
 	tt := ui.NewTester(a.view, 1400, 900)
-	for _, test := range []struct{ name, action string }{
-		{"Failed Demo", "Retry MP4 conversion…"},
-		{"Raw Demo", "Convert to MP4…"},
-		{"Active Demo", "Convert to MP4…"},
-		{"Deleted Demo", "Convert to MP4…"},
-	} {
-		label, ok := tt.Find(test.name)
+	for _, r := range a.data.Recordings {
+		label, ok := tt.Find(r.Name)
 		if !ok {
-			t.Fatal("recording row missing", test.name)
+			t.Fatal("recording row missing", r.Name)
 		}
 		tt.RightClickAt(label.X, label.Y+label.H/2)
-		if !slices.Contains(tt.Menu(), test.action) {
-			t.Fatal("conversion action missing", test.name, tt.Menu())
+		if !slices.Contains(tt.Menu(), "Convert to MP4") || slices.Contains(tt.Menu(), "Repair recording…") {
+			t.Fatal("unexpected conversion actions", r.Name, tt.Menu())
 		}
-		if err := tt.ChooseMenuItem(test.action); err == nil {
-			t.Fatal("conversion enabled in preview or for an unavailable original", test.name)
-		}
-		if slices.Contains(tt.Menu(), "Repair recording…") {
-			t.Fatal("repair must be offered inside the conversion dialog", test.name)
+		if err := tt.ChooseMenuItem("Convert to MP4"); err == nil {
+			t.Fatal("conversion enabled in preview", r.Name)
 		}
 		tt.CloseMenu()
+	}
+	a.preview, a.engine = false, &monitor.Engine{}
+	tt.Frame()
+	row, _ := tt.Find("Failed Demo")
+	tt.RightClickAt(row.X, row.Y+row.H/2)
+	if err := tt.ChooseMenuItem("Convert to MP4"); err != nil || !a.conversionOpen || a.conversionTarget.ID != "failed" {
+		t.Fatal("could not reopen conversion after failure", err)
 	}
 }
 
@@ -359,7 +361,7 @@ func testRecordingConversionRow(t *testing.T, theme string, width int) {
 		t.Fatal("completed conversion did not restore the playback filename")
 	}
 	tt.RightClickAt(label.X, label.Y+label.H/2)
-	if !slices.Contains(tt.Menu(), "Convert again…") {
+	if !slices.Contains(tt.Menu(), "Convert to MP4") {
 		t.Fatal("existing playback copy cannot be converted again")
 	}
 	tt.CloseMenu()

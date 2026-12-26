@@ -208,7 +208,8 @@ stays in history after automatic FLV cleanup. Until a copy is ready, or if
 processing is disabled or fails, the raw file remains available.
 
 To process a saved FLV, right-click its completed row in **Recordings** and
-choose **Convert to MP4…**, **Retry MP4 conversion…**, or **Convert again…**.
+choose **Convert to MP4**. Use the same command to retry a failed conversion
+or create another copy.
 Select a method and click **Convert**. Each new MP4 gets a separate filename.
 History switches to the new copy only after verification. Previous copies
 are never overwritten.
